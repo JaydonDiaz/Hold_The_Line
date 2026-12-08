@@ -721,7 +721,7 @@ func _integration() -> void:
 	var firsts := {}
 	for k in M.WavesCtl.NEW_FOES:
 		firsts[k] = M.WavesCtl.NEW_FOES[k]
-	check(firsts.values().min() >= 8 and firsts.values().max() <= 13, "I  Classic: the new kinds join the waves one at a time, from wave 8 to 13 (%s)" % str(firsts))
+	check(firsts.values().min() >= 8 and firsts.values().max() <= 19, "I  Classic: the new kinds join the waves one at a time, from wave 8 to 19 (%s)" % str(firsts))
 	var by := {}
 	for n in range(1, 31):
 		for sq in M.WavesCtl.squads_for(n):

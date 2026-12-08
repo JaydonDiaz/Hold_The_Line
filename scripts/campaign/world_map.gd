@@ -21,6 +21,8 @@ const Forge = preload("res://scripts/ui/forge.gd")
 const Sprites = preload("res://scripts/art/sprites.gd")
 const Data = preload("res://scripts/data/data.gd")
 const CD = preload("res://scripts/data/campaign_data.gd")
+const AD = preload("res://scripts/data/alliance_data.gd")
+const VD = preload("res://scripts/data/veterancy_data.gd")
 const Story = preload("res://scripts/campaign/story.gd")
 const Portraits = preload("res://scripts/campaign/portraits.gd")
 
@@ -208,7 +210,7 @@ func _show_info(k: String) -> void:
 		chosen = _mission_here(k)
 	var mid: String = chosen
 	var m: Dictionary = campaign.missions.get(mid, {})
-	var optional: bool = mid != "" and (d.get("optional", []) as Array).has(mid)
+	var optional: bool = mid != "" and ((d.get("optional", []) as Array).has(mid) or (d.get("operations", []) as Array).has(mid))
 	info["state"].tooltip_text = ("Light its beacon to open Tier IV training for %s." if st != "secured" else "Its beacon burns: Tier IV training is open for %s.") \
 			% _kind_names(campaign.tier4_kinds(k)) if f != "" and not campaign.tier4_kinds(k).is_empty() else ""
 	for c in mission_rows.get_children():
@@ -241,7 +243,8 @@ func _show_info(k: String) -> void:
 				if not kinds.has(e):
 					kinds.append(e)
 		# As many as there are, shrunk to fit their column (left of what joining brings).
-		var size := clampf((THREAT_W - 4.0 * (kinds.size() - 1)) / maxf(kinds.size(), 1), 18.0, 34.0)
+		var room := 266.0 - (112.0 + listed.size() * 29.0 + 18.0) if mission_rows.visible else 34.0   # (above the buttons)
+		var size := clampf((THREAT_W - 4.0 * (kinds.size() - 1)) / maxf(kinds.size(), 1), 18.0, clampf(room, 18.0, 34.0))
 		for e in kinds:
 			threat_box.add_child(_icon(Sprites.frames(e)[0], (e as String).capitalize(), size))
 	# The rows below the mission text start under however many lines it took.
@@ -281,6 +284,8 @@ func _region_missions(k: String) -> Array:
 	var out: Array = (CD.TERRITORIES[k]["missions"] as Array).duplicate()
 	if campaign.joined(k):
 		out += CD.TERRITORIES[k].get("optional", [])
+	if campaign.requirements_met(k):
+		out += CD.TERRITORIES[k].get("operations", [])
 	return out.filter(func(id): return campaign.missions.has(id))
 
 
@@ -291,7 +296,7 @@ func _can_play(k: String, id: String) -> bool:
 		return campaign.mission_open(id)
 	if id == campaign.playable_mission(k):
 		return true
-	return campaign.optional_missions(k).has(id)
+	return campaign.optional_missions(k).has(id) or campaign.operations(k).has(id)
 
 
 ## One row of the region's mission list: its state, name and length, picked by a click;
@@ -299,8 +304,9 @@ func _can_play(k: String, id: String) -> bool:
 func _mission_row(k: String, id: String) -> Control:
 	var m: Dictionary = campaign.missions[id]
 	var optional: bool = (CD.TERRITORIES[k].get("optional", []) as Array).has(id)
+	var op: bool = AD.OPERATIONS.has(id)
 	var won: bool = campaign.completed.has(id)
-	var state := "Won" if won else ("Next" if id == campaign.playable_mission(k) else ("Optional" if optional else "Later"))
+	var state := "Won" if won else ("Next" if id == campaign.playable_mission(k) else ("Operation" if op else ("Optional" if optional else "Later")))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var pick := Button.new()
@@ -312,8 +318,10 @@ func _mission_row(k: String, id: String) -> Control:
 	var bonus: Dictionary = m.get("bonus_points", {})
 	if optional and not bonus.is_empty() and not won:
 		extra = "  ·  first win: " + ", ".join(bonus.keys().map(func(kind): return "+%d %s point" % [bonus[kind], Data.WARRIORS[kind]["name"]]))
+	if op:
+		extra = "  ·  " + str(AD.OPERATIONS[id]["gives"])
 	pick.text = "%s:  %s  ·  %s%s" % [state, m["name"], campaign.length_text(m), extra]   # (words, not symbols: the built-in font has no check marks or solid arrows)
-	var col: Color = {"Won": Color(0.75, 0.95, 0.6), "Next": Color(1, 0.85, 0.3), "Optional": Color(0.85, 0.8, 1.0), "Later": Color(0.6, 0.58, 0.55)}[state]
+	var col: Color = {"Won": Color(0.75, 0.95, 0.6), "Next": Color(1, 0.85, 0.3), "Optional": Color(0.85, 0.8, 1.0), "Operation": Color(0.6, 0.85, 1.0), "Later": Color(0.6, 0.58, 0.55)}[state]
 	pick.add_theme_color_override("font_color", col)
 	pick.add_theme_color_override("font_hover_color", col.lightened(0.2))
 	# The mission picked is lit like a button under the cursor; the others sit flat.
@@ -324,6 +332,10 @@ func _mission_row(k: String, id: String) -> Control:
 	var tip := "Won: play it again any time (replays earn half XP)." if won else ("Play it now." if state != "Later" else "Win the missions before it first.")
 	if not (m.get("lend", []) as Array).is_empty():
 		tip += "\nThe locals lend you: " + ", ".join(m["lend"].filter(func(x): return x != CD.LEND_BUILDERS).map(unlock_name))
+	if op:
+		tip += "\nAn operation: optional. Won, it helps at %s: %s." % [campaign.missions[AD.OPERATIONS[id]["for"]]["name"], str(AD.OPERATIONS[id]["gives"]).to_lower()]
+	elif not campaign.ops_won_for(id).is_empty():
+		tip += "\nOperations won for it: " + ", ".join(campaign.ops_won_for(id).map(func(o): return campaign.missions[o]["name"]))
 	pick.tooltip_text = tip
 	pick.pressed.connect(func():
 		chosen = id
@@ -418,7 +430,7 @@ func unlock_icon(key: String):
 		return Sprites.frames("mage")[0]
 	if Sprites.MOUNT_CREW.has(key):
 		return Sprites.mount_icon(key)
-	return Sprites.frames(key)[0]
+	return Sprites.troop_icon(key) if Sprites.SKINS.has(key) else Sprites.frames(key)[0]
 
 
 func _reward(key: String) -> Control:
@@ -635,15 +647,108 @@ func show_ledger() -> void:
 			for key in faction["unlocks"]:
 				row.add_child(_icon(unlock_icon(key), unlock_name(key), 30))
 		y += 104.0
-	var close := _button(panel, Vector2(320, 900), Vector2(200, 46), "Close")
+	var close := _button(panel, Vector2(408, 900), Vector2(184, 46), "Close")
 	close.pressed.connect(func():
 		overlay = null
 		dim.queue_free())
-	var again := _button(panel, Vector2(88, 900), Vector2(200, 46), "Replay the prologue")
+	var again := _button(panel, Vector2(16, 900), Vector2(184, 46), "Replay the prologue")
 	again.pressed.connect(func():
 		overlay = null
 		dim.queue_free()
 		prologue.emit())
+	var hall := _button(panel, Vector2(212, 900), Vector2(184, 46), "Remembrance")
+	hall.tooltip_text = "The Hall of Remembrance: the soldiers lost for good, the champions, and what the Line has done"
+	hall.pressed.connect(func():
+		overlay = null
+		dim.queue_free()
+		show_hall())
+
+
+## The Hall of Remembrance (spec section 18): what the Line has done, its champions, and the
+## name of every soldier lost for good (Campaign.memorial, saved since version 5).
+func show_hall() -> void:
+	if overlay != null:
+		return
+	var dim := _dim()
+	var gold := Color(1, 0.85, 0.3)
+	var panel := _panel(dim, Rect2(16, 40, 608, 960), gold)
+	var title := _label(panel, Vector2(0, 12), Vector2(608, 34), gold, 26)
+	title.text = "Hall of Remembrance"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var d: Dictionary = campaign.deeds()
+	var rows := [["Battles won", d["battles_won"]], ["Civilians rescued", d["civilians"]],
+			["Allies kept alive", d["allies_saved"]], ["Settlements protected", d["settlements"]],
+			["Beacons lit", d["beacons"]], ["Peoples united", "%d of %d" % [d["peoples"], CD.FACTIONS.size()]],
+			["Commanders defeated", d["commanders"]], ["Operations completed", d["operations"]],
+			["Calls for help answered", d["calls"]], ["Soldiers lost", d["fallen"]]]
+	var y := 56.0
+	_label(panel, Vector2(24, y), Vector2(560, 20), Color(0.75, 0.7, 0.62), 14).text = "Deeds of the Line"
+	y += 24.0
+	for i in rows.size():
+		var at := Vector2(24 + (i % 2) * 290, y + (i / 2) * 24)
+		var l := _label(panel, at, Vector2(200, 22), Color(0.85, 0.82, 0.75), 14)
+		l.text = rows[i][0]
+		var n := _label(panel, at + Vector2(196, 0), Vector2(80, 22), gold, 14)
+		n.text = str(rows[i][1])
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	y += 24 * ceili(rows.size() / 2.0) + 12.0
+	# The champions who took the field.
+	_label(panel, Vector2(24, y), Vector2(560, 20), Color(0.75, 0.7, 0.62), 14).text = "Champions"
+	y += 24.0
+	var any := false
+	for id in AD.CHAMPIONS:
+		var rec: Dictionary = campaign.champions.get(id, {})
+		if rec.is_empty():
+			continue
+		any = true
+		var sp: Dictionary = CD.SPEAKERS[AD.CHAMPIONS[id]["speaker"]]
+		var l := _label(panel, Vector2(24, y), Vector2(560, 20), sp["color"], 14)
+		l.text = "%s: %d battle%s, %d won, carried from the field %d time%s" % [sp["name"], rec["battles"], "" if rec["battles"] == 1 else "s",
+				rec["wins"], rec["downs"], "" if rec["downs"] == 1 else "s"]
+		y += 22.0
+	if not any:
+		_label(panel, Vector2(24, y), Vector2(560, 20), Color(0.6, 0.6, 0.6), 13).text = "No champion has taken the field yet."
+		y += 22.0
+	y += 12.0
+	# The fallen, by name.
+	var legends: int = d["legends_lost"]
+	_label(panel, Vector2(24, y), Vector2(560, 20), Color(0.75, 0.7, 0.62), 14).text = "The fallen%s" % (
+			("  ·  %d Legendary" % legends) if legends > 0 else "")
+	y += 24.0
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(24, y)
+	scroll.size = Vector2(560, maxf(760.0 - y, 120.0))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size = Vector2(544, 0)
+	scroll.add_child(list)
+	var fallen: Array = campaign.memorial["fallen"]
+	if fallen.is_empty():
+		var l := Label.new()
+		l.text = "No soldier has been lost for good. Yet."
+		l.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
+		list.add_child(l)
+	for i in range(fallen.size() - 1, -1, -1):   # (the latest first)
+		var r: Dictionary = fallen[i]
+		var l := Label.new()
+		var rank: String = VD.RANKS[clampi(int(r["rank"]), 0, VD.RANKS.size() - 1)]["name"]
+		l.text = "%s, %s %s  ·  %s%s" % [r["name"], rank, Data.WARRIORS[r["kind"]]["name"], r["battle"],
+				(", wave %d" % int(r["wave"])) if int(r["wave"]) > 0 else ""]
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", gold if int(r["rank"]) >= VD.LEGENDARY else Color(0.85, 0.82, 0.75))
+		l.clip_text = true
+		l.custom_minimum_size = Vector2(544, 18)
+		list.add_child(l)
+	# The words over the door; after the united ending, the tenth beacon above them.
+	var words := _label(panel, Vector2(24, 776), Vector2(560, 66), gold, 15)
+	words.text = ("The tenth beacon burns over Dawnspire, lit by every people together.\n" if campaign.flags.has("ds_united") else "") + AD.MEMORIAL_TEXT
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var close := _button(panel, Vector2(204, 900), Vector2(200, 46), "Close")
+	close.pressed.connect(func():
+		overlay = null
+		dim.queue_free())
 
 
 ## The Training Grounds: every unit the Line can field, with the level its battles have

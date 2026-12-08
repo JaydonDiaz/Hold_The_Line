@@ -11,11 +11,17 @@ extends "res://tests/campaign_test.gd"
 ##                      mission, which southern peoples came north with you)
 ##     north=fm+mo,fm+fc,mo+fc   (an Arcane Spires mission: the two northern peoples joined)
 ## Width 640 is the campaign's portrait field; 1040 plays it stretched wide.
+##     terrain=0   (the regional terrain off, to measure what it does)
+##     mini=0      (no minibosses: they're dropped from the waves, to measure what they do)
+##     elites=0    (no elites: the waves' foes come on plain)
+##     baseline=1  (as before Phase 3's integration: terrain off, no minibosses, no elites,
+##                  and none of the six new foes; the same seeds, to compare)
 
 const ArmyBot = preload("res://tests/army_bot.gd")
 const SOUTH := ["gw_exodus", "gw_watchfires", "gw_trail", "mv_wounded", "mv_sanctuary", "dd_entrance", "dd_orerun", "sable_crossing"]
 const REGION := {"gw": "greenwood", "mv": "mercyvale", "dd": "deepdelve"}
 const REGION_MISSIONS := {"greenwood": ["gw_exodus", "gw_watchfires"], "mercyvale": ["mv_wounded", "mv_sanctuary"], "deepdelve": ["dd_entrance", "dd_orerun"]}
+const SIX := ["beast_handler", "burrower", "shadowstalker", "siege_crew", "oathbreaker", "runestone_golem"]
 const ACT1 := ["ashwatch", "ashwatch_road", "stonehollow", "stonehollow_workshops"]
 const NORTH := {"fm": "frostmarch", "mo": "monastery", "fc": "freecities"}
 const NORTH_MISSIONS := {"frostmarch": ["fm_pass", "fm_vigil"], "monastery": ["mo_steps", "mo_gate"], "freecities": ["fc_market", "fc_council"]}   # (Phase 4: grows region by region)
@@ -154,6 +160,16 @@ func _battle(id: String, diff: String, st: Array, trained: bool, sd: int, width:
 	else:
 		main.missions._lock_portrait(true)
 	await process_frame
+	if opts.get("terrain", "1") == "0":
+		main.terrain_open = false
+		main.paths.set_map(load("res://scripts/campaign/maps.gd").get_map(main.map_id))
+		main.terrain.setup(main, main.map_id)
+	if opts.get("baseline", "0") == "1":
+		for k in ["terrain", "mini", "elites", "new"]:
+			opts[k] = "0"
+		main.terrain_open = false
+		main.paths.set_map(load("res://scripts/campaign/maps.gd").get_map(main.map_id))
+		main.terrain.setup(main, main.map_id)
 	var bot = ArmyBot.new(main, opts["style"])
 	Engine.time_scale = 4.0
 	var frames := 0
@@ -190,6 +206,14 @@ func _battle(id: String, diff: String, st: Array, trained: bool, sd: int, width:
 						print("      W %s at %s post %s %s/%d target %s %s" % [w.kind, str(w.position.round()), str(w.post.round()), w.move_mode,
 								roundi(w.zone_rect().size.x / 2.0), (w.target.kind + str(w.target.position.round())) if is_instance_valid(w.target) and w.target != null else "-",
 								"downed" if not w.is_active() else ""])
+		if opts.get("mini", "1") == "0" and main.spawn_queue.any(func(e): return Data.ENEMIES[e[0]].has("region")):
+			main.spawn_queue = main.spawn_queue.filter(func(e): return not Data.ENEMIES[e[0]].has("region"))
+		if opts.get("new", "1") == "0" and main.spawn_queue.any(func(e): return e[0] in SIX):
+			main.spawn_queue = main.spawn_queue.filter(func(e): return not e[0] in SIX)
+		if opts.get("elites", "1") == "0":
+			for e in main.spawn_queue:
+				if e.size() > 3:
+					e[3] = []
 		await process_frame
 		frames += 1
 	Engine.time_scale = 1.0
@@ -218,6 +242,9 @@ func _battle(id: String, diff: String, st: Array, trained: bool, sd: int, width:
 	print("BR mission=%s diff=%s setup=%s trained=%d style=%s seed=%d width=%d result=%s wave=%d margin=%.2f low=%.2f quiet=%d gametime=%d field=%d xp=%d sapped=%s army=[%s] status=[%s]" % [
 			id, diff, st[0], 1 if trained else 0, opts["style"], sd, width, result, main.wave, _margin(), low, quiet, roundi(frames * 4.0 / 60.0),
 			main.FIELD_W, roundi(xp_sum), "%d/%dg" % [main.sap_wrecks.size(), main.sap_wrecks.reduce(func(t, w): return t + int(w[1]), 0)], bot.army(), main.rules.status().replace("\n", " ")])
+	var cs: Array = main.stats.causes.keys()
+	cs.sort_custom(func(a, b): return main.stats.causes[a][0] > main.stats.causes[b][0])
+	print("   CAUSES " + ", ".join(cs.slice(0, 5).map(func(c): return "%s %d" % [c, main.stats.causes[c][0]])))
 
 
 ## The assault lost: where, what hurt the ram, and how the army stood, to sort losses by

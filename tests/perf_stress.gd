@@ -13,6 +13,11 @@ extends SceneTree
 ## times mean nothing. The summary warns if that happened.)
 ## label "typical..." runs a lighter, normal-speed game (16 units, ~50 enemies);
 ## label "shot" also saves two screenshots to user://.
+## "expansion" in the label adds Beacon Towers and Runic Gateways to the emplacements
+## (heavy_expansion, typical_expansion...).
+## "formed" in the label makes each row of troops a formation (held); "overlays" switches
+## every battlefield overlay on; "veterans" ranks every soldier, Seasoned to Legendary
+## (heavy_formed_overlays, heavy_veterans...).
 ## A label with "phone" in it (typical_phone, heavy_phone) plays it as on a phone held
 ## upright (give it a phone-shaped window: --resolution 400x866): the phone's layout and its drawing shortcuts (the game
 ## drawn at its own size and scaled up, the ground painted at 1x). For phone-like CPU
@@ -116,6 +121,8 @@ func _setup() -> void:
 	main.gold = 10000000
 	var troops := ["swordsman", "archer", "mage", "frost", "martial", "healer", "bard", "alchemist"]
 	var emps := ["tower", "cannon", "ballista", "obelisk", "medbay", "statue", "mine"]
+	if label.contains("expansion"):
+		main.expansion_open = true   # (Phase 2's emplacements: placed below, after the rest)
 	var i := 0
 	var ys := [300.0, 380.0, 460.0, 540.0, 620.0]
 	if label.begins_with("typical"):
@@ -127,7 +134,15 @@ func _setup() -> void:
 			main.placing_type = kind
 			main.hiring.hire_at(Vector2(x + (35 if int(y) % 160 == 0 else 0), y))
 			i += 1
+	if label.contains("expansion"):
+		# Two Beacon Towers and a pair of Runic Gateways (they link up), behind the line.
+		for h in [["beacon", Vector2(110, 690)], ["beacon", Vector2(500, 690)], ["gateway", Vector2(220, 700)], ["gateway", Vector2(400, 700)]]:
+			main.placing_type = h[0]
+			main.hiring.hire_at(h[1])
 	main.placing_type = ""
+	if label.contains("expansion"):
+		var all: Array = main.battlefield.get_warriors()
+		print("[%s] beacons %d, gateways %d" % [label, all.filter(func(w): return w.kind == "beacon").size(), all.filter(func(w): return w.kind == "gateway").size()])
 	# Six upgrades each: 3 in one path and 3 in the next (tier-3 powers everywhere).
 	var n := 0
 	for w in main.battlefield.get_warriors():
@@ -138,6 +153,34 @@ func _setup() -> void:
 			main.groups.upgrade_selected((p + 1) % 4)
 		n += 1
 	main.selected = null
+	# "formed" in the label: each row of troops made a formation (skirmish / crescent), held.
+	if label.contains("formed"):
+		var rows := {}
+		for w in main.battlefield.get_warriors():
+			if not w.is_emplacement():
+				var k := int(roundf(w.post.y / 40.0))
+				if not rows.has(k):
+					rows[k] = []
+				rows[k].append(w)
+		var fi := 0
+		for k in rows:
+			main.formation_ctl.make_formation(rows[k], ["skirmish", "crescent"][fi % 2])
+			fi += 1
+	# "veterans" in the label: every soldier ranked (Seasoned to Legendary, in turn).
+	if label.contains("veterans"):
+		var VD = load("res://scripts/data/veterancy_data.gd")
+		var vi := 0
+		for w in main.battlefield.get_warriors():
+			var s = main.service.soldier_of(w)
+			if s != null and s.veteran:
+				s.rank = 1 + vi % VD.LEGENDARY
+				s.xp = float(VD.RANKS[s.rank]["xp"])
+				main.service._apply_rank(w, true)
+				vi += 1
+	# "overlays" in the label: every battlefield overlay switched on.
+	if label.contains("overlays"):
+		for k in main.drawing.OVERLAYS:
+			main.drawing.overlays[k] = true
 	# Walls.
 	main.placing_type = "barricade"
 	for seg in [[Vector2(40, 230), Vector2(200, 230)], [Vector2(440, 230), Vector2(600, 230)], [Vector2(260, 700), Vector2(380, 700)]]:

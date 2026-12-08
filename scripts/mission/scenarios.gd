@@ -19,6 +19,12 @@ const TYPES := {
 	"capture": {"name": "Capture and Hold", "blurb": "Take the ground,\nthen hold it\nNo pauses", "color": Color(1.0, 0.6, 0.45), "look": "martial"},
 	"escort": {"name": "Convoy Escort", "blurb": "Keep the wagon\nrolling through\nthe ambushes", "color": Color(0.9, 0.75, 1.0), "look": "bard"},
 	"retreat": {"name": "Fighting Retreat", "blurb": "Hold, fall back,\nget out, and\nmarch on", "color": Color(0.85, 0.85, 0.85), "look": "frost"},
+	# Phase 5 (spec section 19).
+	"siege": {"name": "Siege Defense", "blurb": "Ring after ring\nof walls: fall\nback, hold the keep", "color": Color(0.8, 0.78, 0.7), "look": "swordsman"},
+	"relief": {"name": "Relief Force", "blurb": "March to a town\nunder siege\nbefore it falls", "color": Color(0.6, 0.9, 0.75), "look": "pikeman"},
+	"counter": {"name": "Counteroffensive", "blurb": "Hold, then strike\nback and take\nthe field", "color": Color(1.0, 0.7, 0.4), "look": "assassin"},
+	"laststand": {"name": "Last Stand", "blurb": "No recruits:\nthe army you\nhave is all", "color": Color(0.9, 0.5, 0.5), "look": "healer"},
+	"encircle": {"name": "Encirclement", "blurb": "Surrounded:\nthey come from\nevery side", "color": Color(0.7, 0.7, 1.0), "look": "archer"},
 }
 
 const SCENARIOS := {
@@ -106,6 +112,66 @@ const SCENARIOS := {
 		"notes": {1: "Hold the first line, then fall back when the horn sounds [Y]. Get at least 6 troops out of the camp to march on.",
 			4: "The main army's catching up: stragglers will keep coming now."},
 		"allies": [], "lend": []},
+	# Phase 5's battle types.
+	"three_rings": {"name": "The Three Rings", "type": "siege", "map": "", "endless": true,
+		"siege": {"layers": [
+			{"name": "Outer wall", "y": 300, "gates": [{"name": "West gate", "at": Vector2(170, 300), "hp": 650}, {"name": "East gate", "at": Vector2(470, 300), "hp": 650}]},
+			{"name": "Middle wall", "y": 450, "gates": [{"name": "Middle gate", "at": Vector2(320, 450), "hp": 900}]},
+			{"name": "Inner wall", "y": 590, "gates": [{"name": "Inner gate", "at": Vector2(320, 590), "hp": 1100}]}], "mend": 4},
+		"level": 3, "gold": 430, "count": [9, 3],
+		"pool": {1: ["goblin", "goblin", "orc"], 2: ["wolf"], 3: ["skeleton_archer"], 4: ["sapper"], 6: ["troll"], 9: ["bat"], 12: ["slime"]},
+		"extra": {4: ["sapper", "sapper"], 6: ["troll"], 9: ["troll", "troll", "orc"]},
+		"notes": {1: "They're coming for the outer wall's gates. A ring that falls isn't the end: fall back behind the next [Y]. The keep must not fall.",
+			4: "Sappers! Keep them off the gates."},
+		"allies": [], "lend": []},
+	"brackenford": {"name": "The Road to Brackenford", "type": "relief", "map": "", "endless": true,
+		"relief": {"town": {"at": Vector2(320, 200), "hp": 1700, "name": "Brackenford"}, "radius": 130.0,
+			"defenders": [{"kind": "swordsman", "at": Vector2(260, 270)}, {"kind": "pikeman", "at": Vector2(380, 270)},
+				{"kind": "archer", "at": Vector2(230, 220)}, {"kind": "archer", "at": Vector2(410, 220)}],
+			"besiegers": [["goblin", Vector2(200, 140)], ["goblin", Vector2(440, 140)], ["orc", Vector2(320, 110)], ["orc", Vector2(250, 120)]],
+			"raid": 2, "gold": 160},
+		"pace": {"auto": "forced", "deploy": 20},
+		"level": 3, "gold": 450, "count": [8, 3],
+		"pool": {1: ["goblin", "goblin", "orc"], 2: ["wolf"], 3: ["skeleton_archer"], 5: ["troll"], 7: ["sapper"], 9: ["bat"]},
+		"extra": {3: ["orc", "orc"], 6: ["troll"], 9: ["troll", "orc", "orc"]},
+		"notes": {1: "Brackenford is under siege, and its defenders can't hold for long. Get there: any of yours at its walls, with the besiegers beaten off, relieves it.",
+			2: "Raiders on the road: some of them are coming for you."},
+		"allies": [], "lend": []},
+	"the_push": {"name": "The Push North", "type": "counter", "map": "", "endless": true, "limit": 15,
+		"counter": {"positions": [
+			{"name": "the crossroads", "at": Vector2(320, 540), "radius": 75.0, "garrison": ["goblin", "goblin", "orc"]},
+			{"name": "the farmstead", "at": Vector2(210, 390), "radius": 75.0, "garrison": ["orc", "orc", "skeleton_archer"]},
+			{"name": "the ridge", "at": Vector2(420, 250), "radius": 80.0, "garrison": ["orc", "troll", "skeleton_archer", "skeleton_archer"]}],
+			"opening": 40.0, "take": 10.0},
+		"pace": {"auto": "forced", "deploy": 20},
+		"level": 3, "gold": 450, "count": [8, 3],
+		"pool": {1: ["goblin", "goblin", "orc"], 2: ["wolf"], 3: ["skeleton_archer"], 5: ["troll"], 8: ["bat"], 10: ["sapper"]},
+		"extra": {4: ["orc", "orc"], 7: ["troll", "orc"]},
+		"notes": {1: "Hold the camp, then strike back in each opening: take the crossroads, the farmstead and the ridge, and hold each against their counterattack. No more than 15 may get past you."},
+		"allies": [], "lend": []},
+	"last_keep": {"name": "The Last Keep", "type": "laststand", "map": "", "endless": true,
+		"laststand": {"gold": 0.5, "down_time": 1.6, "hire": [],
+			"reinforce": {"every": 3, "troops": [["swordsman", 1], ["archer", 1], ["healer", 1]], "note": "Three more have fought their way through to the keep!"}},
+		"level": 3, "gold": 220, "count": [7, 3],
+		"pool": {1: ["goblin", "goblin", "orc"], 2: ["wolf"], 3: ["skeleton_archer"], 5: ["troll"], 7: ["sapper"], 9: ["bat"]},
+		"extra": {4: ["orc", "orc"], 6: ["troll"], 8: ["troll", "orc", "orc"]},
+		"notes": {1: "This is all of us. No one else is coming to hire: save every soldier you can, and hold the keep.",
+			5: "They're bringing Trolls. Keep the Healers alive."},
+		"allies": [{"kind": "swordsman", "at": Vector2(250, 560), "tiers": [1, 1, 0, 0]}, {"kind": "swordsman", "at": Vector2(390, 560), "tiers": [1, 1, 0, 0]},
+			{"kind": "pikeman", "at": Vector2(320, 540), "tiers": [1, 0, 0, 0]}, {"kind": "pikeman", "at": Vector2(180, 580)},
+			{"kind": "archer", "at": Vector2(250, 640), "tiers": [1, 1, 0, 0]}, {"kind": "archer", "at": Vector2(390, 640), "tiers": [1, 1, 0, 0]},
+			{"kind": "mage", "at": Vector2(320, 660), "tiers": [1, 0, 0, 0]}, {"kind": "healer", "at": Vector2(280, 690), "tiers": [1, 1, 0, 0]},
+			{"kind": "healer", "at": Vector2(360, 690)}, {"kind": "martial", "at": Vector2(460, 580)}],
+		"lend": []},
+	"hill_fort": {"name": "The Hill Fort", "type": "encircle", "map": "", "endless": true,
+		"encircle": {"at": Vector2(320, 430), "hp": 1700, "name": "The hill fort", "heavy": 0.55,
+			"reserve": {"every": 3, "troops": [["swordsman", 2], ["archer", 2]]}},
+		"pace": {"auto": "forced", "deploy": 22},
+		"level": 3, "gold": 470, "count": [9, 3],
+		"pool": {1: ["goblin", "goblin", "orc"], 2: ["wolf"], 3: ["skeleton_archer"], 5: ["troll"], 8: ["bat"], 11: ["sapper"]},
+		"extra": {4: ["wolf", "wolf"], 6: ["troll"], 9: ["troll", "orc", "orc"]},
+		"notes": {1: "We're surrounded. They'll come from every side, heaviest from one each time: shift to meet it. A reserve is held at the fort for when it's needed."},
+		"allies": [], "lend": []},
 	# Dawnspire's battlefields (open once the campaign reaches the citadel: Campaign.open_maps).
 	"bailey_breach": {"name": "The Bailey Breach", "type": "pass", "map": "ds_bailey", "endless": true, "limit": 20,
 		"level": 6, "gold": 480, "count": [9, 3],
@@ -145,12 +211,17 @@ static func of_type(t: String) -> Array:
 
 
 const CD = preload("res://scripts/data/campaign_data.gd")
-const STORY_TYPES := ["positions", "pass", "protect", "evac", "capture", "escort", "retreat"]   # (the castle's battlefields are Classic's)
+const STORY_TYPES := ["positions", "pass", "protect", "evac", "capture", "escort", "retreat", "siege", "relief", "counter", "laststand", "encircle"]   # (the castle's battlefields are Classic's)
 # What a campaign mission keeps of its story when it's played as a Battle Mode: none of it.
 const STORY_ONLY := ["intro", "outro", "reward", "track", "help", "requires", "waves", "story", "unlocks", "training"]
 
 
 static func get_scenario(id: String) -> Dictionary:
+	if id.begins_with("exp:"):
+		var e = preload("res://scripts/expedition/expedition.gd").load_run()   # an Expedition's battle
+		return e.mission_for(id.substr(4)) if e != null else {}
+	if id.begins_with("ch:"):
+		return preload("res://scripts/mission/challenges.gd").mission(id.substr(3))   # Challenge mode
 	if id.begins_with("story:"):
 		return from_story(id.substr(6))
 	return SCENARIOS.get(id, {})

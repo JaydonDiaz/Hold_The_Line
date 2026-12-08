@@ -975,8 +975,9 @@ func _minecart() -> void:
 
 
 ## Greenwood's archers at the butts: the two at the sides shoot at targets by the forest
-## edge (each loose sinks an arrow in its target), the one in the middle stands easy,
-## twirling an arrow as she does between waves.
+## edge (each loose sinks an arrow in its target);
+## the one in the middle is an Assassin, twirling his daggers between waves. Overhead, an
+## Archer crosses the walkway, stopping halfway to twirl an arrow.
 func _draw_archery() -> void:
 	var shooters := [[40.0, 12.0, 0.0], [120.0, 148.0, 0.8]]   # x, target x, phase
 	for sh in shooters:
@@ -995,10 +996,99 @@ func _draw_archery() -> void:
 			_arrow_at(from.lerp(to, k) + Vector2(0, -sin(k * PI) * 2.0), dir)
 		elif t > 0.3:
 			_arrow_at(to, dir, true)
-	# The middle archer at ease: a slow sway, an arrow drawn, then twirled and flipped on and on.
-	var sway := 1.0 if fmod(t * 0.6, 2.0) < 1.0 else 0.0
-	_figure("archer", 80 + sway * 0.25, 134, 0.0, false, 4.0, false)
-	_idle_arrow(Vector2((80 + sway * 0.25) * PX, 134 * PX))
+	# In the middle, an Assassin of the Watch at ease, twirling his daggers between waves.
+	_twirling_assassin(80, 134)
+	_bridge_archer()
+
+
+## An Assassin standing easy at art pixel (x, y), both daggers spinning point-down in his
+## hands, the right one tossed up and caught, the left spun back (warrior.gd's idle, a
+## size up). A loop of TWIRL_LOOP seconds.
+const TWIRL_LOOP := 3.6
+func _twirling_assassin(x: float, y: float) -> void:
+	var tex: Texture2D = Sprites.pose("assassin", "twirl")
+	if tex == null:
+		tex = Sprites.frames("assassin")[0]
+	var sz := Vector2(tex.get_width(), tex.get_height()) * PX
+	var foot := Vector2(x * PX, y * PX)
+	draw_rect(Rect2(foot.x - sz.x * 0.3, foot.y - 4, sz.x * 0.6, 6), Color(0, 0, 0, 0.25))
+	var sway := sin(t * 2.0) * 0.03
+	draw_set_transform(foot, sway, Vector2.ONE)
+	draw_texture_rect(tex, Rect2(-sz.x / 2.0, -sz.y, sz.x, sz.y), false)
+	draw_set_transform(Vector2.ZERO)
+	var u := fmod(t, TWIRL_LOOP)
+	var left := PI / 2.0 + smoothstep(0.0, 1.0, u) * TAU * 2.0 - smoothstep(2.6, 3.4, u) * TAU
+	var right := PI / 2.0 - smoothstep(0.0, 1.0, u) * TAU * 2.0
+	var up := 0.0
+	if u > 1.5 and u < 2.3:
+		var k := (u - 1.5) / 0.8
+		up = sin(PI * k) * 44.0
+		right -= k * TAU * 2.0
+	var hand := Vector2(0, (9.0 - 16.0) * PX).rotated(sway)
+	_dagger(foot + hand + Vector2((1.3 - 8.0) * PX, 0), left, 1.0)
+	_dagger(foot + hand + Vector2((13.7 - 8.0) * PX, -up), right, 1.0)
+
+
+## Overhead, an Archer of the Watch crosses the walkway between the great trees: out of
+## the left tree's leaves, halfway over, a stop to twirl an arrow and toss it, then on and
+## into the right tree's leaves. A loop of BRIDGE_LOOP seconds.
+const BRIDGE_LOOP := 11.0
+func _bridge_archer() -> void:
+	var c := fmod(t + 0.3, BRIDGE_LOOP)
+	var x := 18.0 + 62.0 * smoothstep(0.4, 3.8, c) + 62.0 * smoothstep(7.0, 10.4, c)
+	var alpha := smoothstep(0.0, 0.6, c) * (1.0 - smoothstep(10.2, 10.8, c))   # in and out of the leaves
+	if alpha <= 0.01:
+		return
+	var foot_y := 62.0 + 5.0 * sin((x - 14.0) / 132.0 * PI)   # standing on the walkway's sag
+	var walking := (c > 0.4 and c < 3.8) or (c > 7.0 and c < 10.4)
+	var fr: Array = Sprites.frames("archer")
+	var tex: Texture2D = fr[int(c * 6.0) % fr.size()] if walking else fr[0]
+	var sz := Vector2(tex.get_width(), tex.get_height()) * PX
+	var foot := Vector2(x * PX, foot_y * PX)
+	draw_texture_rect(tex, Rect2(foot.x - sz.x / 2.0, foot.y - sz.y, sz.x, sz.y), false, Color(1, 1, 1, alpha))
+	# The stop: an arrow drawn from the quiver, spun, tossed and caught, spun, put back.
+	var u := c - 3.9
+	if u < 0.0 or u > 3.0:
+		return
+	var hand := foot + Vector2(10, -26)
+	var quiver := foot + Vector2(-10, -44)
+	var lifted := quiver + Vector2(0, -16)
+	var pos := hand
+	var ang := 0.0
+	if u < 0.3:
+		pos = quiver.lerp(lifted, smoothstep(0.0, 0.3, u))
+		ang = -PI / 2.0
+	elif u < 0.6:
+		var k := smoothstep(0.3, 0.6, u)
+		pos = lifted.lerp(hand, k)
+		ang = lerp_angle(-PI / 2.0, 0.0, k)
+	elif u < 1.6:
+		ang = smoothstep(0.6, 1.6, u) * TAU * 2.0
+	elif u < 2.3:
+		var k := (u - 1.6) / 0.7
+		pos = hand + Vector2(0, -sin(PI * k) * 40.0)
+		ang = smoothstep(0.0, 1.0, k) * TAU * 2.0
+	elif u < 2.7:
+		ang = smoothstep(2.3, 2.7, u) * TAU
+	else:
+		var k := smoothstep(2.7, 3.0, u)
+		pos = hand.lerp(lifted, k)
+		ang = lerp_angle(0.0, -PI / 2.0, k)
+	var d := Vector2.from_angle(ang)
+	draw_line(pos - d * 14.0, pos + d * 12.0, OUTLINE, 5.0)
+	draw_line(pos - d * 13.0, pos + d * 11.0, Color(0.62, 0.44, 0.24), 3.0)
+
+
+## A dagger spun about its grip (as warrior.gd draws them in battle, a size up).
+func _dagger(p: Vector2, ang: float, alpha: float) -> void:
+	draw_set_transform(p, ang, Vector2(1.35, 1.35))
+	var k := Color(OUTLINE, alpha)
+	draw_rect(Rect2(-4, -2, 4, 4), k)
+	draw_rect(Rect2(-3, -1, 3, 2), Color(0.75, 0.62, 0.35, alpha))
+	draw_colored_polygon(PackedVector2Array([Vector2(0, -2), Vector2(6, -2), Vector2(9, 0), Vector2(6, 2), Vector2(0, 2)]), k)
+	draw_colored_polygon(PackedVector2Array([Vector2(1, -1), Vector2(5.5, -1), Vector2(7.5, 0), Vector2(5.5, 1), Vector2(1, 1)]), Color(0.88, 0.92, 0.97, alpha))
+	draw_rect(Rect2(-0.5, -3.5, 2, 7), k)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## An archery target on a stand, its foot at art pixel (x, y).
@@ -1024,46 +1114,6 @@ func _arrow_at(p: Vector2, dir: float, stuck := false) -> void:
 	_b(p.x - dir * back, p.y + 1, 1, 1, Color(0.95, 0.95, 0.95))
 	if not stuck:
 		_b(p.x + dir, p.y, 1, 1, Color(0.75, 0.78, 0.82))
-
-
-## The idle archer's arrow, as in battle: out of the quiver, then twirled three times,
-## flipped end over end and caught, one lazy turn, and round again (she never moves off,
-## so it never goes back). `foot` in screen pixels.
-func _idle_arrow(foot: Vector2) -> void:
-	var c := t + 0.4
-	var hand := foot + Vector2(10, -26)
-	var quiver := foot + Vector2(-10, -44)
-	var lifted := quiver + Vector2(0, -16)
-	var up := -PI / 2.0
-	var pos: Vector2
-	var ang: float
-	if c < 0.5:
-		var k := smoothstep(0.0, 1.0, c / 0.5)
-		pos = quiver.lerp(lifted, k)
-		ang = up
-	elif c < 0.9:
-		var k := smoothstep(0.0, 1.0, (c - 0.5) / 0.4)
-		pos = lifted.lerp(hand, k)
-		ang = lerp_angle(up, 0.0, k)
-	else:
-		var u := fmod(c - 0.9, 3.3)
-		if u < 1.5:
-			pos = hand
-			ang = smoothstep(0.0, 1.0, u / 1.5) * TAU * 3.0
-		elif u < 2.3:
-			var k := (u - 1.5) / 0.8
-			pos = hand + Vector2(0, -sin(PI * k) * 40.0)
-			ang = smoothstep(0.0, 1.0, k) * TAU * 2.0
-		else:
-			pos = hand
-			ang = smoothstep(0.0, 1.0, (u - 2.3) / 1.0) * TAU
-	var d := Vector2.from_angle(ang)
-	draw_line(pos - d * 14.0, pos + d * 12.0, OUTLINE, 5.0)
-	draw_line(pos - d * 13.0, pos + d * 11.0, Color(0.62, 0.44, 0.24), 3.0)
-	draw_line(pos + d * 10.0, pos + d * 15.0, Color(0.78, 0.8, 0.85), 4.0)
-	var n := d.orthogonal()
-	draw_line(pos - d * 14.0, pos - d * 9.0 + n * 4.0, Color(0.95, 0.95, 0.95), 2.0)
-	draw_line(pos - d * 14.0, pos - d * 9.0 - n * 4.0, Color(0.95, 0.95, 0.95), 2.0)
 
 
 ## Deepdelve's gun crew test-firing a cannon: the Cannoneer fetches a ball, loads it,

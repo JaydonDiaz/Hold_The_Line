@@ -11,6 +11,7 @@ var duration := 4.0
 var burst := 0.0
 var burn := 0.0      # what walks in it catches fire: this much a second, for 3s after
 var credit := ""
+var credit_by = null
 var t := 0.0
 var tick := 0.0
 
@@ -25,6 +26,7 @@ func _process(delta: float) -> void:
 		tick = 0.25
 		if main.campaign:
 			main.credit = credit
+		main.credit_by = credit_by
 		for e in main.battlefield.enemies_near(position, radius + 30.0):
 			if not e.dead and not e.flying and e.position.distance_to(position) <= radius + e.radius * 0.5:
 				e.take_damage(dps * 0.25, false, "magic")
@@ -34,6 +36,7 @@ func _process(delta: float) -> void:
 		if burst > 0.0:
 			if main.campaign:
 				main.credit = credit
+			main.credit_by = credit_by
 			for e in main.battlefield.enemies_near(position, radius + 30.0):
 				if not e.dead and e.position.distance_to(position) <= radius + e.radius:
 					e.take_damage(burst, true, "magic")

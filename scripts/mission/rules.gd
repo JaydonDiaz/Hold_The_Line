@@ -39,6 +39,17 @@ static func make(m: Dictionary) -> RefCounted:
 			script = load("res://scripts/mission/rules_retreat.gd")
 		"assault":
 			script = load("res://scripts/mission/rules_assault.gd")
+		# Phase 5's battle types (spec section 19).
+		"siege":
+			script = load("res://scripts/mission/rules_siege.gd")
+		"relief":
+			script = load("res://scripts/mission/rules_relief.gd")
+		"counter":
+			script = load("res://scripts/mission/rules_counter.gd")
+		"laststand":
+			script = load("res://scripts/mission/rules_laststand.gd")
+		"encircle":
+			script = load("res://scripts/mission/rules_encircle.gd")
 		_:
 			script = load("res://scripts/mission/rules.gd")
 	return script.new()
@@ -187,6 +198,11 @@ func panel_status() -> String:
 	return ""
 
 
+## Why `key` is shut in this battle (when allows(key) is false).
+func lock_reason(_key: String) -> String:
+	return "Not in this battle"
+
+
 ## How well a won battle went, for Battle Modes records (higher is better).
 func score() -> int:
 	return main.wave
@@ -249,6 +265,7 @@ func change_field(map_id: String) -> void:
 	main.map_extra = {}
 	main.fallen = []   # (the fallen on the last field lie there)
 	main.paths.set_map(maps.get_map(map_id))
+	main.terrain.setup(main, map_id)   # (the new ground's own terrain, or none)
 	main.drawing._repaint_ground()
 	main.queue_redraw()
 	var m: Dictionary = maps.get_map(map_id)
@@ -261,6 +278,7 @@ func objectives() -> Array:
 	return NONE
 
 
+const Warrior_ = preload("res://scripts/troops/warrior.gd")
 const NONE: Array = []   # (asked every frame by every troop: no new array each time)
 
 
@@ -272,6 +290,14 @@ func _unit_record(w) -> Dictionary:
 	var rec := {"kind": w.kind, "tiers": (w.tiers as Array).duplicate(), "hp": w.hp / maxf(w.max_hp, 1.0),
 			"post": Vector2(w.post.x / k, w.post.y), "spent": w.spent, "lent": main.missions.temp_allies.has(w),
 			"freed": w.has_meta("freed"), "priority": w.priority, "move_mode": w.move_mode, "broken": w.broken}
+	rec["orders"] = {"retreat_at": w.retreat_at, "reserve": w.reserve, "return_post": w.return_post, "flank": w.flank,
+			"danger_mode": w.danger_mode, "commit": w.commit}   # (the advanced orders; older records have none: defaults)
+	if w.control_group > 0:
+		rec["group"] = w.control_group
+	if not w.upgrade_log.is_empty():
+		rec["log"] = w.upgrade_log.duplicate()
+	if w.soldier != null:
+		rec["soldier"] = w.soldier.to_save()   # (name, record, veterancy: kept on the next field and in checkpoints)
 	var f = main.formation_ctl.formation_of(w)
 	if f != null:
 		# Its formation (which, its layout and facing, its own slot): back in it on the next
@@ -296,7 +322,18 @@ func _make_unit(rec: Dictionary):
 	w.spent = int(rec.get("spent", 0))
 	w.priority = str(rec.get("priority", w.priority))
 	w.move_mode = str(rec.get("move_mode", w.move_mode))
+	var od = rec.get("orders", {})
+	if od is Dictionary:
+		w.retreat_at = clampf(float(od.get("retreat_at", w.retreat_at)), 0.1, 0.8)
+		w.reserve = bool(od.get("reserve", false))
+		w.return_post = bool(od.get("return_post", false))
+		w.flank = bool(od.get("flank", false))
+		if Warrior_.DANGER_MODES.has(str(od.get("danger_mode", ""))):
+			w.danger_mode = str(od["danger_mode"])
+		if Warrior_.COMMITS.has(str(od.get("commit", ""))):
+			w.commit = str(od["commit"])
 	w.position = w.post
+	main.service.restore(w, rec.get("soldier", {}))   # (records from before veterancy: a fresh soldier)
 	main.warrior_layer.add_child(w)
 	if rec.get("lent", false):
 		main.missions.temp_allies.append(w)
@@ -304,6 +341,10 @@ func _make_unit(rec: Dictionary):
 		w.set_meta("freed", true)
 	if rec.get("broken", false):
 		w._break(true)   # (still rubble: rebuilding it costs gold, here as where it fell)
+	if rec.get("log") is Array:
+		w.upgrade_log = (rec["log"] as Array).filter(func(p): return p is int and p >= 0 and p < 4)
+	if int(rec.get("group", 0)) > 0:
+		main.groups.rejoin(w, int(rec["group"]))
 	if rec.get("formation", {}) is Dictionary and not rec.get("formation", {}).is_empty():
 		main.formation_ctl.join_formation(w, rec["formation"])
 	return w
@@ -326,6 +367,17 @@ func hostiles() -> bool:
 ## A battle can keep it going through the breathers between its waves.
 func battle_on() -> bool:
 	return main.wave_active
+
+
+## Whether unit key `key` (a kind, "barricade", "repair"...) may be used in this battle at
+## all, on top of the campaign's own unlocks (a Last Stand hires no one).
+func allows(_key: String) -> bool:
+	return true
+
+
+## The share of the usual gold that kills and cleared waves bring (a Last Stand's is thin).
+func gold_share() -> float:
+	return 1.0
 
 
 ## A click on the field that the battle takes (a way on's arrow, say): true if it did.

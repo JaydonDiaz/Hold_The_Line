@@ -49,6 +49,7 @@ func _audit(phone: bool) -> Array:
 		await process_frame
 	var bad := []
 	var x := 120.0
+	main.expansion_open = true   # (Beacon Towers and Runic Gateways too: campaign-only in play)
 	for kind in Data.WARRIORS:
 		if kind == "barricade":
 			continue

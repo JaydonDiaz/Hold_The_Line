@@ -31,7 +31,7 @@ extends Node2D
 
 const Maps = preload("res://scripts/campaign/maps.gd")
 const Data = preload("res://scripts/data/data.gd")
-const HEAVY := ["troll", "warlord", "ash_marshal", "ogre_king"]
+const HEAVY := ["troll", "warlord", "ash_marshal", "ogre_king", "pale_colossus", "iron_butcher"]
 const CRACK_TIME := 2.5
 const GUST_SLOW := 0.2     # a share off everyone's speed in a gust
 const GUST_RATE := 0.3     # ...and off ranged attack rates
@@ -121,23 +121,43 @@ func _update_ice(delta: float) -> void:
 			"whole":
 				for e in main.battlefield.get_enemies():
 					if not e.dead and not e.flying and HEAVY.has(e.kind) and Geometry2D.is_point_in_polygon(e.position, polys[n]):
-						p["state"] = "cracking"
-						p["t"] = CRACK_TIME
-						p["by"] = e.kind
-						p["at"] = e.position
-						# Troops posted out on it get posts on the shore, so none heads back out.
-						for w in main.battlefield.get_warriors():
-							if not w.is_emplacement() and Geometry2D.is_point_in_polygon(w.post, polys[n]):
-								var spot := _shore(polys[n], w.position, w.RADIUS)
-								_flee["%d:%d" % [n, w.get_instance_id()]] = spot
-								w.set_post(spot)
-						main.hud.show_message("The ice is cracking under the %s!" % Data.ENEMIES.get(e.kind, {}).get("name", e.kind.capitalize()))
-						main.effects.sfx("crumble")
+						_crack(n, e.kind, e.position)
 						break
 			"cracking":
 				p["t"] -= delta
 				if p["t"] <= 0.0:
 					_break(n)
+
+
+## Patch n starts to crack (under `by`, at `at`): troops posted out on it get posts on
+## the shore, so none heads back out.
+func _crack(n: int, by: String, at: Vector2) -> void:
+	var p: Dictionary = ice[n]
+	p["state"] = "cracking"
+	p["t"] = CRACK_TIME
+	p["by"] = by
+	p["at"] = at
+	for w in main.battlefield.get_warriors():
+		if not w.is_emplacement() and Geometry2D.is_point_in_polygon(w.post, polys[n]):
+			var spot := _shore(polys[n], w.position, w.RADIUS)
+			_flee["%d:%d" % [n, w.get_instance_id()]] = spot
+			w.set_post(spot)
+	main.hud.show_message("The ice is cracking under the %s!" % Data.ENEMIES.get(by, {}).get("name", by.capitalize()))
+	main.effects.sfx("crumble")
+
+
+## A blow on the ground at `at` (the Pale Colossus's stomp): every patch of whole thin ice
+## within `r` of it starts to crack. Returns how many.
+func crack_near(at: Vector2, r: float, by: String) -> int:
+	_refit()
+	var n := 0
+	for i in ice.size():
+		if ice[i]["state"] != "whole":
+			continue
+		if Geometry2D.is_point_in_polygon(at, polys[i]) or _gap(at, polys[i]) <= r:
+			_crack(i, by, at)
+			n += 1
+	return n
 
 
 ## Patch n gives way: everyone on it is dealt with, and it's open water from now on.
@@ -284,6 +304,7 @@ func _update_blizzard(delta: float) -> void:
 		if not warned and gust_in <= float(blizzard.get("warn", WARN)):
 			warned = true
 			main.hud.show_message("A blizzard is coming! %ds to get ready" % ceili(gust_in))
+			main.events.emit("hazard", {"text": "A blizzard is coming"})
 			main.effects.sfx("frost")
 		if gust_in <= 0.0:
 			warned = false

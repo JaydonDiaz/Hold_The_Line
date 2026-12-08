@@ -501,22 +501,17 @@ func _martial() -> void:
 		main.groups.upgrade_selected(1)
 	main.selected = null
 	check(ma.sprite_name() == "martial_p1p3", "...Brawling III too: the two outfits mixed (%s)" % ma.sprite_name())
-	var own := true
-	for p in 4:
-		var rows: Array = Sprites._entry("martial_p%d" % p)["rows"]
-		own = own and rows != Sprites._entry("martial_dbz_p%d" % p)["rows"] and rows != Sprites._entry("martial")["rows"]
-	check(own, "...each path's outfit is new, not the Dragon Ball one")
-	# The Dragon Ball outfits are a skin: wearing it, the same unit looks as it used to.
-	check(Sprites.SKINS["martial"].has("dbz"), "The Dragon Ball outfits are kept as a skin")
-	Sprites.skin["martial"] = "dbz"
+	# Its other costume is a skin (the Luchador): wearing it, the same unit's outfits change.
+	check(Sprites.SKINS["martial"].has("luchador") and not Sprites.SKINS["martial"].has("dbz"), "The Martial Artist's other costume is the Luchador (the Dragon Ball one is gone)")
+	Sprites.skin["martial"] = "luchador"
 	ma._look_cache = {}
-	check(ma.sprite_name() == "martial_dbz_p1p3", "...wearing it, the outfits are the Dragon Ball ones (%s)" % ma.sprite_name())
+	check(ma.sprite_name() == "martial_luchador_p1p3", "...wearing it, the outfits are the Luchador's (%s)" % ma.sprite_name())
 	var two = _hire("martial", Vector2(200, 560))
 	main.selected = two
 	for p in [1, 1, 1, 2, 2, 2]:
 		main.groups.upgrade_selected(p)
 	main.selected = null
-	check(two.sprite_name() == "martial_dbz_p1p2", "...with its hand-drawn mix of two (%s)" % two.sprite_name())
+	check(two.sprite_name() == "martial_luchador_p1p2", "...mixed from its two outfits (%s)" % two.sprite_name())
 	Sprites.skin.erase("martial")
 	check(two.sprite_name() == "martial_p1p2" and Sprites.look_kind("martial") == "martial", "...and without it, the unit's own outfits again")
 	Sprites.skin["martial"] = "nothing"

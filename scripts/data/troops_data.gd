@@ -814,6 +814,73 @@ const WARRIORS := {
 			]},
 		],
 	},
+	"beacon": {
+		"name": "Beacon Tower", "cost": 120, "color": Color(1.0, 0.78, 0.4),
+		"hp": 240.0, "speed": 0.0, "emplacement": true,
+		"damage": 0.0, "range": 170.0, "cooldown": 1.0, "attack": "beacon",
+		"desc": "Emplacement. A watch-fire on a stone tower, as the old Line built them. It never attacks: its light finds hidden foes in its radius and shows them to your troops, and its keepers watch the road for what's coming.",
+		"paths": [
+			{"name": "Illumination", "note": "Hidden foes in its light are found, and stay found a while after they leave it.", "tiers": [
+				{"name": "Bright Flame", "cost": 40, "desc": "+4 ft light radius", "effect": {"range": 40.0}},
+				{"name": "Piercing Light", "cost": 65, "desc": "Foes it finds stay found twice as long, and it finds deeper concealment", "effect": {"reveal": 2.0}},
+				{"name": "Revealing Beacon", "cost": 110, "desc": "Foes in its light are Marked: 10% more damage taken, and troops in reach go for them first", "effect": {"mark": 0.1}},
+				{"name": "Light of the Dawn", "cost": 190, "desc": "+3 ft radius. No concealment works in its light; Marked 18%; troops in it fight on unhindered by blizzards", "effect": {"range": 30.0, "mark": 0.18, "dawn": true}},
+			]},
+			{"name": "Farsight", "note": "Scout reports read the sharpest Farsight beacon you have; two don't add up.", "tiers": [
+				{"name": "Watchtower", "cost": 40, "desc": "Scout reports one level sharper; warns as sappers, casters and flyers come on", "effect": {"intel": 1, "warn": 1}},
+				{"name": "Distant Sight", "cost": 65, "desc": "Reports another level sharper: the enemy's numbers", "effect": {"intel": 1}},
+				{"name": "Strategic Intelligence", "cost": 110, "desc": "Reports at their sharpest: elites, warbands and the side they come from; warns as elites arrive", "effect": {"intel": 1, "warn": 2}},
+				{"name": "All-Seeing Beacon", "cost": 190, "desc": "Warns of a boss's charge or slam, and of sappers making for your works, before they strike", "effect": {"warn": 3}},
+			]},
+			{"name": "Signals", "tiers": [
+				{"name": "Signal Fire", "cost": 40, "desc": "Troops posted in its radius move 8% faster", "effect": {"aura_speed": 0.08}},
+				{"name": "Rallying Flame", "cost": 65, "desc": "Troops move 10% faster; formations in its radius re-form twice as fast", "effect": {"aura_speed": 0.1, "reform": 0.5}},
+				{"name": "Coordinated Defense", "cost": 110, "desc": "Troops in its radius intercept and defend the fallen from 30% further", "effect": {"respond": 0.3}},
+				{"name": "Call to Arms", "cost": 190, "desc": "Foes in its light: a rally signal (every 30s) gives troops posted in its radius +25% speed, 15% faster attacks, 10% less damage for 6s",
+					"effect": {"call": {"every": 30.0, "time": 6.0, "speed": 0.25, "rate": 0.15, "defense": 0.1}}},
+			]},
+			{"name": "Sacred Flame", "note": "Works with Healers and Medic Bays, never instead of them: a second beacon adds nothing.", "tiers": [
+				{"name": "Blessed Lantern", "cost": 40, "desc": "Allies posted in its radius take 5% less damage", "effect": {"aura_defense": 0.05}},
+				{"name": "Cleansing Flame", "cost": 65, "desc": "Every 6s, cleanses slime, hexes and frost-shot from allies in its light", "effect": {"cleanse": 6.0}},
+				{"name": "Sanctuary Light", "cost": 110, "desc": "Downed allies in its light hold on 50% longer; allies regenerate 1% HP/s", "effect": {"aura_recover": 0.5, "aura_regen": 0.01}},
+				{"name": "Eternal Flame", "cost": 190, "desc": "Allies take 10% less damage, regenerate 2.5%/s, downed hold on 2x longer; the horde can't raise the fallen in its light",
+					"effect": {"aura_defense": 0.1, "aura_regen": 0.025, "aura_recover": 1.0, "hallowed": true}},
+			]},
+		],
+	},
+	"gateway": {
+		"name": "Runic Gateway", "cost": 150, "color": Color(0.55, 0.72, 1.0),
+		"hp": 260.0, "speed": 0.0, "emplacement": true,
+		"damage": 0.0, "range": 90.0, "cooldown": 1.0, "attack": "gate",
+		"prep": 1.6, "lanes": 1, "gap": 1.2,
+		"desc": "Emplacement. A Conclave rune-arch. Build two and they link: troops ordered through one step out of the other a moment later, orders, health and upgrades and all. Only so many at a time; a broken or unlinked gateway sends nobody anywhere.",
+		"paths": [
+			{"name": "Transit", "tiers": [
+				{"name": "Swift Passage", "cost": 45, "desc": "Troops are sent through 35% quicker", "effect": {"prep": 0.65}},
+				{"name": "Expanded Passage", "cost": 70, "desc": "Two troops can go through at once", "effect": {"lanes": 1}},
+				{"name": "Mass Transit", "cost": 115, "desc": "Three at once, one after another twice as quick: a group goes through together", "effect": {"lanes": 1, "gap": 0.5}},
+				{"name": "Grand Convergence", "cost": 200, "desc": "Six at once, sent through in half the time: whole formations redeploy", "effect": {"lanes": 3, "prep": 0.5}},
+			]},
+			{"name": "Stabilization", "tiers": [
+				{"name": "Reinforced Runes", "cost": 45, "desc": "+40% health", "effect": {"hp": 1.4}},
+				{"name": "Stable Connection", "cost": 70, "desc": "+20% health, 15% less damage; blows on it no longer hold up a crossing", "effect": {"hp": 1.2, "armor": 0.15, "steady": true}},
+				{"name": "Arcane Anchor", "cost": 115, "desc": "15% less damage again; mends 3 HP/s when nothing's struck it for 3s", "effect": {"armor": 0.15, "repair": 3.0}},
+				{"name": "Eternal Gateway", "cost": 200, "desc": "+50% health, mends 8 HP/s out of the fight; a blow that would break it leaves it at 1 HP instead (once a minute)", "effect": {"hp": 1.5, "repair": 8.0, "eternal": true}},
+			]},
+			{"name": "Ward", "note": "Restorative Transit mends each troop once in 30s, however often it goes through.", "tiers": [
+				{"name": "Protective Passage", "cost": 45, "desc": "Troops step out under a ward worth 15% of their health (3s)", "effect": {"arrive_ward": [0.15, 3.0]}},
+				{"name": "Runic Shelter", "cost": 70, "desc": "Allies posted near it take 10% less damage", "effect": {"aura_defense": 0.1}},
+				{"name": "Restorative Transit", "cost": 115, "desc": "Going through mends 20% of a troop's health and cleanses slime and hexes", "effect": {"transit_heal": 0.2}},
+				{"name": "Sanctuary Gate", "cost": 200, "desc": "Wards worth 40% (5s); downed allies near it hold on twice as long", "effect": {"arrive_ward": [0.4, 5.0], "aura_recover": 1.0}},
+			]},
+			{"name": "Displacement", "note": "Bosses can't be moved; big foes barely.", "tiers": [
+				{"name": "Repelling Runes", "cost": 45, "desc": "Every 6s, foes near it are thrown back 4.5 ft", "effect": {"repel": {"every": 6.0, "push": 45.0, "slow": 0.0}}},
+				{"name": "Spatial Distortion", "cost": 70, "desc": "Every 5s; foes thrown back are slowed 30% for 2s", "effect": {"repel": {"every": 5.0, "push": 50.0, "slow": 0.3}}},
+				{"name": "Forced Displacement", "cost": 115, "desc": "Every 10s, the foe nearest the castle in its reach is torn 13 ft back up the field", "effect": {"displace": {"every": 10.0, "dist": 130.0, "count": 1}}},
+				{"name": "Reality Fracture", "cost": 200, "desc": "Every 8s, a rift in the thickest crowd near it: 60 dmg and a stun of 0.6s (not bosses), and two foes torn back", "effect": {"displace": {"every": 8.0, "dist": 150.0, "count": 2}, "fracture": {"damage": 60.0, "radius": 70.0, "stun": 0.6}}},
+			]},
+		],
+	},
 }
 
 # Raised by a Mage's (or Mage Tower's) Necromancy. Health, damage and armor come

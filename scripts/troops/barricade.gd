@@ -172,11 +172,17 @@ func take_damage(amount: float) -> void:
 ## An enemy hacking at the wall; barbed wire hurts it back.
 func struck(attacker, amount: float) -> void:
 	take_damage(amount)
+	if not synergy.is_empty() and is_instance_valid(attacker) and not attacker.dead:
+		main.interactions.fire(self, "wall_struck", attacker)
+		main.interactions.fire(self, "soak", attacker)
 	if thorns > 0.0 and is_instance_valid(attacker) and not attacker.dead:
 		var was: String = main.credit
+		var was_by = main.credit_by
 		main.credit = kind
+		main.credit_by = null
 		attacker.take_damage(attacker.max_hp * thorns * attacker.cc_mult, false)
 		main.credit = was
+		main.credit_by = was_by
 
 
 func _process(delta: float) -> void:

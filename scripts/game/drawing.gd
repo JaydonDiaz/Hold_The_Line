@@ -51,7 +51,105 @@ func _draw_surroundings() -> void:
 	main.draw_rect(Rect2(0, Main.FIELD_H, main.FIELD_W, 3), Color(0.45, 0.35, 0.2))
 
 
+## Battlefield overlays the player can switch on (the View button, or ` for all of them
+## ticked): every troop's reach, guard areas and posts, support auras, the enemy's ways to
+## the castle, hazards, formations and their cover, and the ground round what's guarded.
+## (Gateway links and Beacon reach join them with those emplacements.)
+const OVERLAYS := ["ranges", "areas", "auras", "routes", "hazards", "formations", "threats", "beacons"]
+const OVERLAY_NAMES := {"ranges": "Attack ranges", "areas": "Guard areas & posts", "auras": "Support auras",
+		"routes": "Enemy routes", "hazards": "Hazards", "formations": "Formations", "threats": "Objective threats",
+		"beacons": "Beacon light & gateway links"}
+var overlays := {}          # name -> on
+var overlays_off := false   # ` hides them all (and shows them again)
+var _routes: Array = []     # the enemy's routes, worked out now and then
+var _routes_t := 0.0
+
+
+func overlay_on(name: String) -> bool:
+	return not overlays_off and overlays.get(name, false)
+
+
+## Linked Runic Gateways: a faint rune-line between each pair, always (so where a troop
+## sent through will come out is never a guess); brighter with the overlay on.
+func _draw_gate_links() -> void:
+	var gates: Array = main.gateways.all()
+	if gates.size() < 2:
+		return
+	var a := 0.55 if overlay_on("beacons") else 0.22
+	for g in gates:
+		var o = main.gateways.linked(g) if is_instance_valid(g) else null
+		if o != null and g.get_instance_id() < o.get_instance_id():
+			main.overlay.draw_dashed_line(g.position, o.position, Color(0.72, 0.55, 1.0, a), 2.0, 10.0, true, true)
+
+
+func _draw_overlays() -> void:
+	if overlays_off or overlays.is_empty():
+		return
+	var ws: Array = main.battlefield.get_warriors()
+	if overlay_on("areas"):
+		var drawn := []
+		for w in ws:
+			_draw_zone(w, 0.45, drawn)
+	if overlay_on("ranges"):
+		for w in ws:
+			if w.is_active() and w.kind != "barricade" and w.data.get("attack", "") not in ["aura", "pulse", "heal", "wall", "gold"]:
+				main.overlay.draw_arc(w.position, w.attack_range + Warrior.RADIUS, 0, TAU, 32, Color(1, 1, 0.6, 0.25), 1.0, true)
+	if overlay_on("auras"):
+		for w in ws:
+			if not w.is_active():
+				continue
+			if not w.aura.is_empty() or w.song_radius > 0.0:
+				main.overlay.draw_circle(w.position if not w.is_support() else w.position, w.aura_reach(), Color(1.0, 0.8, 0.4, 0.06), true, -1.0, true)
+				main.overlay.draw_arc(w.position, w.aura_reach(), 0, TAU, 40, Color(1.0, 0.8, 0.4, 0.45), 1.2, true)
+			if not w.heal_aura.is_empty():
+				main.overlay.draw_arc(w.position, float(w.heal_aura["radius"]) + Warrior.RADIUS, 0, TAU, 40, Color(0.55, 1.0, 0.55, 0.45), 1.2, true)
+	if overlay_on("routes"):
+		_routes_t -= main.get_process_delta_time()
+		if _routes_t <= 0.0:
+			_routes_t = 2.0
+			_routes = []
+			var tops := []
+			for l in main.paths.lanes:
+				tops.append(Vector2((l.x + l.y) / 2.0, 4.0))
+			if tops.is_empty():
+				tops = [Vector2(main.FIELD_W * 0.2, 4.0), Vector2(main.FIELD_W * 0.5, 4.0), Vector2(main.FIELD_W * 0.8, 4.0)]
+			for t in tops:
+				_routes.append(main.paths.enemy_route(t, Vector2(main.FIELD_W / 2.0, Main.CASTLE_Y), 12.0))
+		for r in _routes:
+			if r.size() >= 2:
+				main.overlay.draw_polyline(r, Color(1.0, 0.4, 0.35, 0.45), 2.0, true)
+	if overlay_on("hazards"):
+		for poly in main.hazards.polys:
+			var pts: PackedVector2Array = poly
+			if pts.size() >= 3:
+				var closed := pts.duplicate()
+				closed.append(pts[0])
+				main.overlay.draw_polyline(closed, Color(0.7, 0.95, 1.0, 0.7), 2.0, true)
+		for th in main.battlefield.threats():
+			if th.has("c") and th.has("r"):
+				main.overlay.draw_arc(th["c"], float(th["r"]), 0, TAU, 32, Color(1.0, 0.35, 0.3, 0.5), 1.5, true)
+	if overlay_on("formations"):
+		for f in main.formation_ctl.formations:
+			_draw_formation(f)
+	if overlay_on("beacons"):
+		for b in main.beacons.all():
+			if is_instance_valid(b):
+				var r: float = main.beacons.light(b)
+				var col := Color(1.0, 0.95, 0.6) if b.ext.get("dawn", false) else Color(1.0, 0.82, 0.45)
+				main.overlay.draw_circle(b.position, r, Color(col, 0.07), true, -1.0, true)
+				main.overlay.draw_arc(b.position, r, 0, TAU, 48, Color(col, 0.6), 1.5, true)
+		for g in main.gateways.all():
+			if is_instance_valid(g):
+				main.overlay.draw_arc(g.position, g.attack_range + Warrior.RADIUS, 0, TAU, 32, Color(0.7, 0.5, 1.0, 0.4), 1.2, true)
+	if overlay_on("threats") and main.rules != null:
+		for o in main.rules.objectives():
+			if is_instance_valid(o) and o.is_target():
+				main.overlay.draw_arc(o.position, Warrior.THREAT_RANGE, 0, TAU, 48, Color(1.0, 0.45, 0.35, 0.35), 1.5, true)
+
+
 func _draw_overlay() -> void:
+	_draw_gate_links()
+	_draw_overlays()
 	# The selection box being dragged, and a ring under every troop in the group.
 	var zones_drawn := []
 	if not main.area_pick.is_empty():
@@ -95,7 +193,7 @@ func _draw_overlay() -> void:
 			Sprites.draw_mount(main.overlay, main.placing_type, foot, foot, 1.0, Sprites.mount_frames(main.placing_type, main.placing_type)[0],
 					null if main.placing_type == "tower" else Sprites.frames(Sprites.MOUNT_CREW[main.placing_type])[0], tint, 1.0, Warrior.SCALE)
 		else:
-			main.overlay.draw_texture_rect(Sprites.frames(main.placing_type)[0], Rect2(top_left, size), false, tint)
+			main.overlay.draw_texture_rect(Sprites.troop_icon(main.placing_type), Rect2(top_left, size), false, tint)
 		var reach: float = d["range"] + Warrior.RADIUS
 		main.overlay.draw_circle(main.mouse, reach, Color(1, 1, 1, 0.08), true, -1.0, true)
 		main.overlay.draw_arc(main.mouse, reach, 0, TAU, 64, Color(1, 1, 1, 0.5), 2.0, true)
@@ -159,7 +257,8 @@ func _draw_formation(f) -> void:
 	main.overlay.draw_line(a, tip, Color(col, 0.85), 2.0, true)
 	main.overlay.draw_line(tip, tip - f.facing.rotated(0.5) * 9.0, Color(col, 0.85), 2.0, true)
 	main.overlay.draw_line(tip, tip - f.facing.rotated(-0.5) * 9.0, Color(col, 0.85), 2.0, true)
-	_overlay_text(a + Vector2(10, 8), "%s  %d%%" % [Formation.NAMES.get(f.layout, "Custom"), roundi(f.cohesion() * 100)], Color(col, 0.9))
+	var state: String = "  held" if f.held else ("  " + f.lacks() if f.lacks() != "" and f.lacks() != "no bonus" else "")
+	_overlay_text(a + Vector2(10, 8), "%s  %d%%%s" % [Formation.NAMES.get(f.layout, "Custom"), roundi(f.cohesion() * 100), state], Color(1.0, 0.85, 0.4, 0.95) if f.held else Color(col, 0.9))
 
 
 ## A unit's movement zone: the ground around its post it may fight from (a ring at the

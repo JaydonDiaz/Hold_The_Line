@@ -37,7 +37,9 @@ func _land() -> void:
 		for w in main.battlefield.warriors_near(position, splash + 20.0):
 			if w.is_active() and not w.sheltered() and w.position.distance_to(position) <= splash + w.RADIUS:
 				main.hurt_by = shooter if is_instance_valid(shooter) else null
+				main.hit_area = true
 				w.take_damage(damage)
+				main.hit_area = false
 				main.hurt_by = null
 		main.dmg_src = ""
 		main.effects.spawn_burst(position, splash, Color(0.6, 1.0, 0.5) if style == "flask" else Color(0.75, 0.5, 1.0))

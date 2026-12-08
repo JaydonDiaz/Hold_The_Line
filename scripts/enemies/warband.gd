@@ -28,10 +28,10 @@ const SIZE := 7              # the most in one band (a wave's foes are cut into 
 
 # Each kind's rank (0 the front; -1 a wing) and how near the middle of it (lowest first).
 const PLACE := {
-	"shieldbearer": [0, 0], "warlord": [0, 0], "ogre": [0, 1], "troll": [0, 1], "orc": [0, 2], "slime": [0, 2],
+	"shieldbearer": [0, 0], "warlord": [0, 0], "runestone_golem": [0, 0], "oathbreaker": [0, 2], "ogre": [0, 1], "troll": [0, 1], "orc": [0, 2], "slime": [0, 2],
 	"goblin": [0, 5],
 	"boltflinger": [1, 0], "skeleton_archer": [1, 1], "sapper": [1, 2],
-	"drummer": [2, 0],
+	"drummer": [2, 0], "beast_handler": [2, 1],
 	"warmage": [3, 0], "gravebinder": [3, 0],
 	"wolf": [-1, 0],
 }

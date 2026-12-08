@@ -27,6 +27,7 @@ var left := 0.0
 var poison := {}     # flasks: dps, duration, stacks
 var source := 0      # instance id of the unit that fired it (flask poison and mage rot are tracked by it)
 var credit := ""     # campaign XP: the unit kind whose shot it is
+var credit_by = null  # ...and the soldier (veterancy)
 var cloud := {}      # flasks: radius, duration of the toxic cloud left behind
 var corrode := {}    # flasks: amount, duration
 var melt := 0.0      # flasks: share of the direct target's max HP burned away
@@ -53,6 +54,8 @@ var befuddle := []   # bard notes: [chance, seconds] to confuse the target
 var high_arc := false   # mortar shells go up high (and over walls)
 var grade := 0          # an Archer's arrows: her Damage tier (0-4) sets what they look like
 var confuse_vuln := 0.0
+var shooter = null      # the unit that loosed it (its synergy: game/interactions.gd)
+var tag := "hit"        # the moment it reports on landing ("shard", "kunai"...)
 var hit_already := []   # piercing arrows don't hit the same enemy twice
 var straight := false   # a piercing arrow without a target: flies on in a line
 var dir := Vector2.RIGHT
@@ -62,6 +65,7 @@ var flown := 0.0
 func _process(delta: float) -> void:
 	if main.campaign:
 		main.credit = credit
+	main.credit_by = credit_by
 	if straight:
 		_fly_on(delta)
 		return
@@ -155,6 +159,8 @@ func _hit() -> void:
 				if stun_time > 0.0:
 					e.apply_stun(stun_time)
 		main.effects.spawn_burst(position, splash, color)
+		if main.terrain.visible:
+			main.terrain.blast(position, splash, school, damage, style)   # (stone broken, powder set off, grass lit)
 		if style == "fireball":
 			main.effects.spawn_burst(position, splash * 0.6, Color(1.0, 0.85, 0.35))
 		for at in blown:
@@ -167,6 +173,7 @@ func _hit() -> void:
 			var z := Zone.new()
 			z.main = main
 			z.credit = credit
+			z.credit_by = credit_by
 			z.style = "toxic"
 			z.radius = cloud["radius"]
 			z.slow = 0.0
@@ -206,6 +213,9 @@ func _hit() -> void:
 				e.ice_over()   # (Frost Nova's chill ices a Slime over, as the bolt itself does)
 			if randf() < freeze_chance:
 				e.apply_freeze(freeze_time)
+	if shooter != null and is_instance_valid(shooter) and not shooter.synergy.is_empty():
+		main.interactions.fire(shooter, tag, target if is_instance_valid(target) else null,
+				{"struck": struck.map(func(pair): return pair[0]), "crit": crit, "at": position, "hit": damage})
 	if pierce > 0 and splash <= 0.0 and is_instance_valid(target):
 		_pierce_on()
 		return
@@ -243,6 +253,7 @@ func _after_hit(struck: Array) -> void:
 		var z := Zone.new()
 		z.main = main
 		z.credit = credit
+		z.credit_by = credit_by
 		z.style = "fire"
 		z.radius = splash * 0.85
 		z.slow = 0.0
@@ -260,7 +271,7 @@ func _magnetize() -> void:
 		var off: Vector2 = position - e.position
 		if e.charged_timer <= 0.0 or off.length() > r + e.radius or off.length() < 6.0:
 			continue
-		e.apply_knockback(off.normalized() * minf(magnet["pull"], off.length() - 4.0))
+		e.apply_knockback(off.normalized() * minf(float(magnet["pull"]) * main.interactions.pull_mult(e), off.length() - 4.0))   # (Polar Magnetism: slowed ones further)
 		main.effects.spawn_bolt(PackedVector2Array([e.position, position]), Color(0.6, 0.85, 1.0))
 		pulled = true
 	if pulled:

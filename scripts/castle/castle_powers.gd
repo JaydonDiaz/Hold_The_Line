@@ -180,7 +180,7 @@ func radius(key: String) -> float:
 
 
 func recharge(key: String) -> float:
-	return info(key)["cooldown"] * fx("recharge", 1.0)
+	return info(key)["cooldown"] * fx("recharge", 1.0) * main.relics.mult("ability_cd")   # (the Ember of Dawnspire)
 
 
 func can_buy(key: String) -> bool:
@@ -278,6 +278,7 @@ func _heal_light(p: Vector2) -> void:
 
 func _thunder(p: Vector2, d: Dictionary) -> void:
 	main.credit = ""   # the castle's own doing: it trains no one
+	main.credit_by = null
 	main.effects.sfx("zap")
 	var hit := []
 	var e = _nearest_enemy(p, radius("lightning"))
@@ -326,6 +327,7 @@ func revive_share() -> float:
 
 func _process(delta: float) -> void:
 	main.credit = ""
+	main.credit_by = null
 	t += delta
 	if main.game_over:
 		aiming = ""

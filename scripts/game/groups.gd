@@ -14,15 +14,141 @@ var drag_offset := Vector2.ZERO
 const LIFT_AFTER := 4.0          # a dragged troop is lifted off its feet once it's moved this far (a click doesn't)
 
 
+var control := {}           # control group number (1-9) -> its troops
+var rally := {}             # control group number -> its rally point (Vector2)
+var _last_pick := {}        # control group number -> when it was last picked (a second pick quickly: into battle)
+const GROUPS := 9
+const DOUBLE_PICK_MS := 450
+
+
 func _init(m: Main) -> void:
 	main = m
+
+
+# --- Control groups ----------------------------------------------------------
+
+## The troops in control group n still on the field.
+func control_group(n: int) -> Array:
+	var g: Array = control.get(n, [])
+	g = g.filter(func(w): return is_instance_valid(w) and not w.is_queued_for_deletion())
+	control[n] = g
+	return g
+
+
+## The selection (a troop or a group) as a list.
+func selection() -> Array:
+	if not main.group.is_empty():
+		return main.group.filter(_groupable)
+	if main.selected != null and _groupable(main.selected):
+		return [main.selected]
+	return []
+
+
+## Ctrl+n: control group n is the selection now (a troop's in one group at a time).
+## With `add` (Ctrl+Shift+n): the selection joins it.
+func assign_group(n: int, add := false) -> void:
+	var sel := selection()
+	if sel.is_empty():
+		main.hud.show_message("Select troops first, then Ctrl+%d to make them group %d" % [n, n])
+		return
+	for k in control:
+		if k != n or not add:
+			control[k] = control[k].filter(func(w): return not sel.has(w))
+	var now: Array = control_group(n) if add else []
+	for w in sel:
+		if not now.has(w):
+			now.append(w)
+	control[n] = now
+	for w in now:
+		w.control_group = n
+	for k in control:
+		for w in control[k]:
+			w.control_group = k
+	for w in sel:
+		if not now.has(w):
+			w.control_group = 0
+	main.effects.spawn_text(sel[0].position + Vector2(0, -50), "Group %d" % n, Color(0.75, 0.9, 1.0))
+
+
+## Alt+n: the selection taken out of control group n.
+func remove_from_group(n: int) -> void:
+	var sel := selection()
+	control[n] = control_group(n).filter(func(w): return not sel.has(w))
+	for w in sel:
+		if w.control_group == n:
+			w.control_group = 0
+
+
+## Shift+n (or its button): selects control group n. Picked twice quickly, those held in
+## reserve are sent into battle.
+func pick_group(n: int) -> void:
+	var g := control_group(n)
+	if g.is_empty():
+		return
+	var t := Time.get_ticks_msec()
+	if t - int(_last_pick.get(n, -10000)) <= DOUBLE_PICK_MS and selection() == g:
+		if g.any(func(w): return w.reserve):
+			main.orders.release(g)
+	_last_pick[n] = t
+	_set_group(g)
+	if main.hud.orders_box != null:
+		main.hud._refresh_orders(main, null)
+
+
+## Control group n's rally point: where Rally sends it (set with a click).
+func set_rally(n: int, p: Vector2) -> void:
+	rally[n] = main.hiring._clamp_post(p)
+	main.effects.spawn_text(p + Vector2(0, -20), "Group %d rally point" % n, Color(0.75, 0.9, 1.0))
+
+
+## Sends control group n to its rally point, keeping its shape (and out of reserve).
+func rally_group(n: int) -> void:
+	var g := control_group(n)
+	if g.is_empty() or not rally.has(n):
+		return
+	var keep := main.group
+	var keep_sel = main.selected
+	main.group = g
+	main.selected = null
+	main.orders.release(g)
+	order_group(rally[n])
+	main.group = keep
+	main.selected = keep_sel
+
+
+## Each group's state, for its button: [troops, share of health, downed, in reserve].
+func group_state(n: int) -> Array:
+	var g := control_group(n)
+	var hp := 0.0
+	var mx := 0.0
+	var down := 0
+	var res := 0
+	for w in g:
+		hp += w.hp
+		mx += w.max_hp
+		if w.down_timer > 0.0:
+			down += 1
+		if w.reserve:
+			res += 1
+	return [g.size(), hp / maxf(mx, 1.0), down, res]
+
+
+## A troop back from a record joins its control group again.
+func rejoin(w, n: int) -> void:
+	if n < 1 or n > GROUPS:
+		return
+	var g := control_group(n)
+	if not g.has(w):
+		g.append(w)
+	control[n] = g
+	w.control_group = n
 
 
 # --- Group selection ---------------------------------------------------------
 
 ## Troops that can be picked up in a group (not emplacements, skeletons or copies).
 func _groupable(w) -> bool:
-	return w is Warrior and not w.is_emplacement() and not w.summoned and w.clone_of == null and not w is Barricade
+	return w is Warrior and not w.is_emplacement() and not w.summoned and w.clone_of == null and not w is Barricade and not w.independent
 
 
 func _set_group(units: Array) -> void:

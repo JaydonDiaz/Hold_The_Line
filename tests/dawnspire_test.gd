@@ -251,7 +251,7 @@ func _towers() -> void:
 	await _assault()
 	var rules = main.rules
 	var tower = rules.towers[0]
-	var sw = _unit("swordsman", tower.position + Vector2(40, 130))
+	var sw = _unit("swordsman", _free_spot("swordsman", tower.position + Vector2(40, 130)))   # (open ground: the Approach's broken towers stand about)
 	var hp0: float = sw.hp
 	var low: float = hp0
 	for i in 60 * 4:
@@ -304,7 +304,7 @@ func _towers() -> void:
 	check(shot_at.has(near) and not shot_at.has(far), "T  ...the moment one comes in reach (%.0f, a tower Archer's), not before" % reach)
 	near.queue_free()
 	far.queue_free()
-	sw = _unit("swordsman", tower.position + Vector2(40, 130))
+	sw = _unit("swordsman", _free_spot("swordsman", tower.position + Vector2(40, 130)))
 	sw.order_to(tower.position + Vector2(0, 40))
 	var sw2 = _unit("swordsman", tower.position + Vector2(30, 40))
 	await _frames(60 * 10)
@@ -526,7 +526,7 @@ func _crewed_tower():
 	for w in main.battlefield.get_warriors():
 		if w.has_meta("captured"):
 			t = w
-	var ar = _unit("archer", t.position + Vector2(30, 60))
+	var ar = _unit("archer", t.position + Vector2(-30, 60))   # (the side away from the Approach's broken tower)
 	ar.order_to(t.position)
 	await _frames(60 * 4)
 	return ar

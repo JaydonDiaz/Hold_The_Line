@@ -8,7 +8,7 @@ extends RefCounted
 ## look keys:
 ##   skin, hair_color, beard_color, eyes (Colors)      bg: [top, bottom] Colors
 ##   hair     "short", "long", "braid", "bun", "bald", "topknot"
-##   beard    "", "full", "short"
+##   beard    "", "full", "short", "mustache"
 ##   head     "", "goggles", "miner", "veil", "fur", "feather_hat", "wizard", "crown", "horned", "circlet"
 ##   outfit   "tabard", "apron", "leaf_cloak", "overalls", "robe", "fur_mantle", "doublet", "monk", "star_robe", "armor", "ogre"
 ##   colors   [main, second, trim] for the outfit (and headwear)
@@ -140,7 +140,7 @@ static func _details(img: Image, look: Dictionary, cx: float, cy: float, rx: flo
 				_fp(img, bx, (ey - 3) * RES, skin)
 				_fp(img, bx + 1, (ey - 3) * RES, skin)
 		# The mouth: a fine line with lips under it (not through a beard, a helm or tusks).
-		if look.get("beard", "") == "" and not ("tusks" in extras):
+		if look.get("beard", "") in ["", "mustache"] and not ("tusks" in extras):
 			var lip := skin.lerp(Color(0.78, 0.32, 0.34), 0.45)
 			if "frost_lips" in extras:
 				lip = Color(0.6, 0.78, 0.95)
@@ -672,6 +672,12 @@ static func _hair(img: Image, style: String, cx: float, cy: float, rx: float, ry
 
 static func _beard(img: Image, beard: String, cx: float, cy: float, rx: float, ry: float, col: Color) -> void:
 	if beard == "":
+		return
+	if beard == "mustache":   # just above the mouth, its ends drooping past the corners
+		for x in range(int(cx - 3), int(cx + 4)):
+			_px(img, x, int(cy + 3), col if x % 2 == 0 else col.darkened(0.12))
+		for x in [int(cx - 3), int(cx + 3)]:
+			_px(img, x, int(cy + 4), col.darkened(0.12))
 		return
 	var low := cy + (ry + 4.0 if beard == "full" else ry + 1.0)
 	for y in range(int(cy + 2), int(low)):

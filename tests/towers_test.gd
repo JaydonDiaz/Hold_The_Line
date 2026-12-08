@@ -622,4 +622,4 @@ func _unlocks() -> void:
 			and CD.FACTIONS["spires"]["unlocks"].has("obelisk") and not CD.FACTIONS["greenwood"]["unlocks"].has("tower"),
 			"U  Stonehollow brings Towers and Ballistae, the Conclave the Arcane Obelisk")
 	var emps: Array = Data.WARRIORS.keys().filter(func(k): return Data.WARRIORS[k].get("emplacement", false))
-	check(emps.size() == 8 and emps.has("ballista") and emps.has("obelisk"), "U  still eight emplacements (%s)" % ", ".join(emps))
+	check(emps.size() == 10 and emps.has("ballista") and emps.has("obelisk") and emps.has("beacon") and emps.has("gateway"), "U  ten emplacements, Beacon and Gateway the newest (%s)" % ", ".join(emps))

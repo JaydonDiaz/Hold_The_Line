@@ -11,6 +11,7 @@ var speed := 950.0
 var damage := 30.0
 var air_mult := 2.0
 var credit := ""
+var credit_by = null
 var knockback_chance := 0.0
 var knockback_force := 0.0
 var impale := 0.0
@@ -21,11 +22,14 @@ var corrode := {}
 var blast_end := {}
 var hit_ids := {}
 var pinned := false
+var shooter = null   # the Ballista that loosed it (its synergy: game/interactions.gd)
+var first := true
 
 
 func _process(delta: float) -> void:
 	if main.campaign:
 		main.credit = credit
+	main.credit_by = credit_by
 	var step := minf(speed * delta, dist_left)
 	var a := position
 	var b := position + dir * step
@@ -70,6 +74,9 @@ func _hit(e) -> void:
 		e.apply_stun(impale)
 	main.effects.spawn_burst(e.position + Vector2(0, -8), 10.0, Color(0.85, 0.75, 0.55))
 	main.effects.sfx("hit", 0.7)
+	if (first or e.flying) and shooter != null and is_instance_valid(shooter) and not e.dead:
+		main.interactions.fire(shooter, "hit", e, {"at": e.position, "hit": d})
+	first = false
 
 
 ## Where it stops: a Blasting Tip bursts.
@@ -77,11 +84,15 @@ func _burst() -> void:
 	if blast_end.is_empty():
 		return
 	var r := float(blast_end["radius"])
+	if main.terrain.visible:
+		main.terrain.blast(position, r, "explosive", damage * float(blast_end["share"]))
 	for e in main.battlefield.enemies_near(position, r + 30.0):
 		if not e.dead and e.position.distance_to(position) <= r + e.radius:
 			e.take_damage(damage * float(blast_end["share"]), true, "explosive")
 			if float(blast_end["stun"]) > 0.0:
 				e.apply_stun(float(blast_end["stun"]))
+	if shooter != null and is_instance_valid(shooter):
+		main.interactions.fire(shooter, "burst", null, {"at": position})
 	main.effects.spawn_flash(position, r * 0.7)
 	main.effects.spawn_burst(position, r, Color(1.0, 0.6, 0.25))
 	main.effects.sfx("boom", 1.1)

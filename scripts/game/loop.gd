@@ -1,4 +1,5 @@
 extends RefCounted
+const Elites = preload("res://scripts/enemies/elites.gd")
 ## The frame loop: what happens every frame (hover, drags, the wave's spawning and pace,
 ## music, the HUD and the cards).
 ## Part of the game controller: `main` is main.gd, which holds the battle's shared state.
@@ -21,8 +22,18 @@ func tick(delta: float) -> void:
 	# Between waves, the troop under the mouse perks up (it can be picked up and moved).
 	main.hovered = main.formation_ctl._warrior_at(main.mouse) if main.started and not main.hiring.fighting() and main.dragging == null and not main.group_drag \
 			and main.placing_type == "" and main.mouse.y <= Main.FIELD_H else null
-	main.orders._update_calls(delta)
-	main.formation_ctl._formations_step(delta)
+	main.credit_by = null   # (nobody's doing until a troop or its shot says so)
+	var live: bool = not main.modes.paused   # (tactical pause: orders and selection work, the battle waits)
+	if live:
+		main.orders._update_calls(delta)
+		main.service.tick(delta)
+		main.interactions.tick(delta)
+		main.beacons.tick(delta)
+		main.detection.tick(delta)
+		main.gateways.tick(delta)
+		main.stats.tick()
+		main.notices.tick(delta)
+		main.formation_ctl._formations_step(delta)
 	if main.dragging != null:
 		main.groups._update_drag()
 	if main.group_drag:
@@ -35,20 +46,24 @@ func tick(delta: float) -> void:
 		main.group.clear()
 	if main.selected != null and (not is_instance_valid(main.selected) or main.selected.is_queued_for_deletion()):
 		main.selected = null
-	if not main.game_over:
+	if not main.game_over and live:
 		main.battlefield._tick_fallen(delta)
 		if main.started:
 			main.rules.process(delta)
+			if main.challenge != null:
+				main.challenge.process(delta)
+			main.relics.process(delta)
 			main.waves._check_rout(delta)
 		main.waves._bands_step(delta)
 		if not main.spawn_queue.is_empty():
 			main.spawn_timer -= delta
 			if main.spawn_timer <= 0.0:
 				var next: Array = main.spawn_queue.pop_front()
-				main.waves._spawn_enemy(next[0], next[1], null, int(next[2]) if next.size() > 2 else -1)
+				main.waves._spawn_enemy(next[0], next[1], null, int(next[2]) if next.size() > 2 else -1, next[3] if next.size() > 3 else [])
 				main.spawn_timer = main.spawn_interval
 		if main.freeplay:
 			# No wave rounds in freeplay: "active" just means enemies are around.
+			main.custom.tick(delta)
 			main.gold = Main.FREEPLAY_GOLD
 			main.wave_active = not main.spawn_queue.is_empty() or not main.battlefield.get_enemies().is_empty()
 			if not main.wave_active:
@@ -106,6 +121,19 @@ func tick(delta: float) -> void:
 		main.hud.show_castle_card(main, main.mouse)
 	elif not sigil.is_empty():
 		main.hud.show_card_at(main.conduits.card_text(sigil), main.mouse)
+	elif hovered == null and _elite_hovered() != null:
+		main.hud.show_card_at(Elites.card(_elite_hovered()), main.mouse)   # (an elite foe: what makes it one)
 	else:
 		main.hud.show_unit_card(hovered, main.mouse)
 	main.overlay.queue_redraw()
+
+
+## An elite foe under the mouse (one that can be seen), or null. Only elites have a card.
+func _elite_hovered():
+	if not main.started or main.game_over or main.mouse.y > Main.FIELD_H:
+		return null
+	var e = main.battlefield.enemy_at(main.mouse)
+	if e == null or e.elites.is_empty() or e.under or (e.concealed and e.revealed_t <= 0.0):
+		return null
+	return e
+

@@ -169,7 +169,7 @@ func _clamp_wall_point(p: Vector2) -> Vector2:
 
 
 func wall_cost(a: Vector2, b: Vector2) -> int:
-	return price(Barricade.cost_for(Data.WARRIORS["barricade"], a.distance_to(b)))
+	return price(Barricade.cost_for(Data.WARRIORS["barricade"], a.distance_to(b)) * main.relics.mult("build"))
 
 
 ## A price adjusted for the difficulty.
@@ -179,6 +179,8 @@ func price(base: float) -> int:
 
 ## What hiring this kind costs (the shortest wall, for a barricade).
 func hire_cost(kind: String) -> int:
+	if Data.WARRIORS[kind].get("emplacement", false) and main.relics.mult("build") != 1.0:
+		return price(Data.WARRIORS[kind]["cost"] * main.relics.mult("build"))   # (the Guild Plans)
 	return price(Data.WARRIORS[kind]["cost"])
 
 
@@ -272,10 +274,14 @@ func hire_at(p: Vector2) -> void:
 		w.danger_mode = o["danger_mode"]
 		w.call_help = o["call_help"]
 		w.answer = o["answer"]
+		w.retreat_at = float(o.get("retreat_at", w.retreat_at))
+		w.return_post = bool(o.get("return_post", false))
+		w.flank = bool(o.get("flank", false))
 	# New hires march in from whichever side of the field is nearer their post;
 	# emplacements are built on the spot.
 	w.position = w.post if w.is_emplacement() else _entry_point(w.post)
 	main.warrior_layer.add_child(w)
+	main.events.emit("troop_hired", {"unit": w})
 	if w.is_emplacement():
 		# An Engineer comes out of the castle to build it.
 		w.build_left = Data.BUILD_TIME

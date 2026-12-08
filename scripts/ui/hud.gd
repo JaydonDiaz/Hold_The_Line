@@ -25,17 +25,22 @@ signal castle_pressed(path: int)
 signal ability_pressed(key: String)
 signal repair_pressed(chunk: int)
 signal power_pressed(key: String)
+signal reinforce_pressed(key: String)   # an allied faction's reinforcement (game/alliance.gd)
 signal group_kind_pressed(kind: String)
 signal count_pressed          # the hire count: 1, 3 or 5 at a click
 signal sell_all_confirmed     # the player's said yes to selling the selected group
 signal campaign_retry
 signal campaign_map
 
+const Wardrobe = preload("res://scripts/game/wardrobe.gd")
+const SynergyData = preload("res://scripts/data/synergy_data.gd")
 const Forge = preload("res://scripts/ui/forge.gd")
 const Data = preload("res://scripts/data/data.gd")
 const Warrior = preload("res://scripts/troops/warrior.gd")
 const Sprites = preload("res://scripts/art/sprites.gd")
 const Maps = preload("res://scripts/campaign/maps.gd")
+const AllianceData = preload("res://scripts/data/alliance_data.gd")
+const Portraits = preload("res://scripts/campaign/portraits.gd")
 const CD = preload("res://scripts/data/campaign_data.gd")
 const MapViewer = preload("res://scripts/ui/map_viewer.gd")
 const TitleScene = preload("res://scripts/art/title_scene.gd")
@@ -43,6 +48,8 @@ const WorldMap = preload("res://scripts/campaign/world_map.gd")
 const Scenarios = preload("res://scripts/mission/scenarios.gd")
 const Story = preload("res://scripts/campaign/story.gd")
 const Cutscene = preload("res://scripts/campaign/cutscene.gd")
+const ArmyUI = preload("res://scripts/ui/army_ui.gd")
+var army   # the control-group bar, pause, and the army's other panels (ui/army_ui.gd)
 const LOCKED_TINT := Color(1, 1, 1, 0.4)
 const PATH_KEYS := ["Q", "W", "E", "R"]
 const TOP := 768.0
@@ -70,6 +77,8 @@ var ability_buttons := {} # the Abilities tab: ability -> its buy / use button
 var repair_buttons := []  # the Repair tab: one per Data.REPAIR_CHUNKS
 var group_buttons := {}   # a selected group: troop kind -> its button (portrait and count)
 var group_shown := ""      # the group's make-up the buttons were laid out for
+var champion_buttons := {}    # each champion -> their button, after the reinforcements: send them out, then their ability
+var reinforce_buttons := {}   # each reinforcement -> its button, on a row under the ability bar (campaign)
 var power_buttons := {}   # each ability -> its button on the bar in the top-left corner of the field
 var hire_tab := "troops"
 var last_placing := ""
@@ -210,9 +219,13 @@ func _ready() -> void:
 		repair_buttons.append(rb)
 	for key in Data.ABILITIES:
 		power_buttons[key] = _power_button(key)
+	for key in AllianceData.REINFORCEMENTS:
+		reinforce_buttons[key] = _reinforce_button(key)
+	for id in AllianceData.CHAMPIONS:
+		champion_buttons[id] = _champion_button(id)
 	for kind in tab_kinds("troops"):
 		var gb := _button(panel, Vector2.ZERO, Vector2(10, 10), "")
-		gb.icon = Sprites.frames(kind)[0]
+		gb.icon = Sprites.troop_icon(kind)
 		gb.expand_icon = true
 		gb.add_theme_constant_override("icon_max_width", 40)
 		_font_color(gb, "font_color", Data.WARRIORS[kind]["color"])
@@ -307,6 +320,7 @@ func _ready() -> void:
 	merc_btn.pressed.connect(func(): merc_pressed.emit())
 
 	_make_hover_card()
+	army = ArmyUI.new(self)
 	layout(WIDTH)
 
 
@@ -497,7 +511,7 @@ func _layout_hire() -> void:
 			b.text = text
 			_font_size(b, "font_size", font_size)
 			var mounted := Sprites.MOUNT_CREW.has(kind)
-			b.icon = (Sprites.mount_icon(kind) if mounted else Sprites.frames(kind)[0]) if with_icon else null
+			b.icon = (Sprites.mount_icon(kind) if mounted else Sprites.troop_icon(kind)) if with_icon else null
 			# The mounted towers' pictures are drawn big and shrunk smoothly onto the button.
 			b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if mounted else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 			b.expand_icon = with_icon
@@ -697,12 +711,31 @@ func show_unit_card(w, at: Vector2) -> void:
 			var path: Dictionary = w.data["paths"][p]
 			taken.append("%s %d/4: %s" % [path["name"], w.tiers[p], path["tiers"][w.tiers[p] - 1]["name"]])
 	var sub := "No upgrades yet" if taken.is_empty() else ", ".join(taken)
-	_fill_card(w.data["name"], w.data["color"], sub, _plain_desc(w.data) + "\n\n" + w.stats_text())
+	var record := service_lines(w)
+	_fill_card(unit_title(w), w.data["color"], sub, _plain_desc(w.data) + "\n\n" + w.stats_text() + ("\n\n" + "\n".join(record) if not record.is_empty() else ""))
 	var pos := at + Vector2(22, -hover_card.size.y / 2.0)
 	if pos.x + hover_card.size.x > ui_w - 4.0:
 		pos.x = at.x - 22.0 - hover_card.size.x   # flip to the left of the mouse near the right edge
 	pos.y = clampf(pos.y, 4.0, maxf(4.0, panel_top - hover_card.size.y - 4.0))
 	hover_card.position = pos
+
+
+## A troop's name for the panel and its card: "Alys Mercer, Veteran Knight" (a soldier), else
+## its kind's name.
+func unit_title(w) -> String:
+	if w.soldier == null or not w.soldier.veteran:
+		return w.data["name"]
+	return "%s, %s%s" % [w.soldier.name, (w.soldier.rank_name() + " ") if w.soldier.rank > 0 else "", w.data["name"]]
+
+
+## Its service record, and its Legendary passive, as lines (none for what isn't a soldier).
+func service_lines(w) -> Array:
+	if w.soldier == null:
+		return []
+	var out: Array = w.soldier.record_lines()
+	if not w.legend.is_empty():
+		out.append("Legendary: %s. %s" % [w.legend["name"], w.legend["desc"]])
+	return out
 
 
 ## Hovering the castle: its state, and that clicking it opens its upgrades.
@@ -815,6 +848,7 @@ func _keys(t: String) -> String:
 
 func refresh(main) -> void:
 	_refresh(main)
+	army.refresh(main)
 	_fit_texts()
 
 
@@ -882,13 +916,21 @@ func _text_height(l: Label, size: int) -> float:
 	return para.get_line_count() * (font.get_height(size) + l.get_theme_constant("line_spacing"))
 
 
+## The line under the wave counter: the battle's rules' and a challenge's.
+func _status_text(main) -> String:
+	var s: String = main.rules.status()
+	if main.challenge != null and main.challenge.status() != "":
+		s = main.challenge.status() if s == "" else s + "   " + main.challenge.status()
+	return s
+
+
 func _refresh(main) -> void:
 	# On a phone a touch is a hover that never ends: the card it brings up is read, then
 	# goes away by itself.
 	if compact and hover_card.visible and Time.get_ticks_msec() - hover_since > HOVER_ON_PHONE_MS:
 		hide_hover()
 	hard_label.visible = main.started and not main.freeplay and (main.difficulty != "normal" or main.tutorial or main.missions.scripted())
-	status_label.text = main.rules.status() if main.started else ""
+	status_label.text = _status_text(main) if main.started else ""
 	status_label.visible = status_label.text != ""
 	if hard_label.visible and main.missions.scripted():
 		var diff_name: String = Data.DIFFICULTIES[main.difficulty]["name"]
@@ -1054,6 +1096,10 @@ func _refresh(main) -> void:
 			var n: int = main.hiring.hire_count
 			info_label.text = ("Click the field to post your hire there. Hold Shift to hire several. Right-click cancels." if n == 1
 					else "Click the field to post %d there together (as many as you can afford). Hold Shift to keep hiring. Right-click cancels." % n)
+		elif main.alliance.aiming.begins_with("champion:"):
+			info_label.text = "Click the field to send %s out there. Right-click cancels." % main.alliance.champion_name(main.alliance.aiming.trim_prefix("champion:"))
+		elif main.alliance.aiming != "":
+			info_label.text = "Click the field to call %s there. Right-click cancels." % AllianceData.REINFORCEMENTS[main.alliance.aiming]["name"]
 		elif main.powers.aiming != "":
 			info_label.text = "Click the field to cast %s. Right-click cancels." % Data.ABILITIES[main.powers.aiming]["name"]
 		elif hire_tab == "abilities":
@@ -1079,7 +1125,10 @@ func _refresh(main) -> void:
 		how = "holds its ground" if main.hiring.fighting() else "drag to reposition"
 	if not w.uses_targeting():
 		how += "  (no targeting)"
-	info_label.text = "%s - %s   Upgrades %d/%d\n%s" % [w.data["name"], how, w.total_upgrades(), Warrior.MAX_UPGRADES, w.stats_text()]
+	info_label.text = "%s - %s   Upgrades %d/%d\n%s" % [unit_title(w), how, w.total_upgrades(), Warrior.MAX_UPGRADES, w.stats_text()]
+	info_label.tooltip_text = "\n".join(service_lines(w))
+	if not w.synergy.is_empty():
+		info_label.tooltip_text = "Crosspath synergy: %s - %s\n%s" % [w.synergy["name"], w.synergy["desc"], info_label.tooltip_text]
 	sell_btn.text = "Downed" if w.down_timer > 0.0 else "Sell +%dg" % w.sell_value()
 	sell_btn.disabled = w.down_timer > 0.0   # (no selling a downed troop)
 	sell_btn.tooltip_text = "Sell for 60% of everything spent on this unit [S]"
@@ -1219,6 +1268,125 @@ func _refresh_castle(main, show: bool, castle_sel := false) -> void:
 		lbl.text = "%d" % ceili(left) if left > 0.0 else ""
 		pb.disabled = left > 0.0
 		pb.set_pressed_no_signal(powers.aiming == key)
+	_refresh_reinforcements(main, shown > 0)
+
+
+## The reinforcement row: under the ability bar (or in its place when no ability's bought),
+## each faction's call with its uses left and a shade that drains as it recharges.
+func _refresh_reinforcements(main, under: bool) -> void:
+	var al = main.alliance
+	var open: Array = al.available() if main.started and not main.game_over else []
+	var shown := 0
+	for key in reinforce_buttons:
+		var rb: Button = reinforce_buttons[key]
+		rb.visible = open.has(key)
+		if not rb.visible:
+			continue
+		rb.position = Vector2(8.0 + shown * 38.0, 36.0 if under else 6.0)
+		shown += 1
+		var d: Dictionary = AllianceData.REINFORCEMENTS[key]
+		var left: float = al.ready_in(key)
+		var shade: ColorRect = rb.get_node("Shade")
+		var share := 1.0 if al.uses_left(key) <= 0 else left / float(d["cooldown"])
+		shade.size = Vector2(rb.size.x, rb.size.y * share)
+		shade.position.y = rb.size.y - shade.size.y
+		var lbl: Label = rb.get_node("Time")
+		lbl.text = "%d" % ceili(left) if left > 0.0 and al.uses_left(key) > 0 else ""
+		var uses: Label = rb.get_node("Uses")
+		uses.text = "x%d" % al.uses_left(key)
+		var why: String = al.problem(key)
+		rb.disabled = why != "" and why != "Only during a wave"
+		rb.modulate = Color.WHITE if why == "" else Color(0.75, 0.75, 0.75)
+		rb.set_pressed_no_signal(al.aiming == key)
+		rb.tooltip_text = "%s (%s)\n%s\n%d of %d uses left this battle  ·  %ds between calls%s" % [d["name"],
+				CD.FACTIONS[d["faction"]]["name"], d["desc"], al.uses_left(key), int(d["uses"]), int(d["cooldown"]),
+				"" if why == "" else "\n" + why]
+	# The champions, after a gap: send one out (one a battle), then use their ability.
+	var heroes: Array = al.champions_open() if main.started and not main.game_over else []
+	var x := 8.0 + shown * 38.0 + (10.0 if shown > 0 else 0.0)
+	for id in champion_buttons:
+		var cb: Button = champion_buttons[id]
+		cb.visible = heroes.has(id)
+		if not cb.visible:
+			continue
+		var c: Dictionary = AllianceData.CHAMPIONS[id]
+		var sp: Dictionary = CD.SPEAKERS[c["speaker"]]
+		if cb.icon == null:
+			cb.icon = Portraits.texture(c["speaker"], sp["look"])   # (drawn the first time it's shown)
+		cb.position = Vector2(x, 36.0 if under else 6.0)
+		x += 38.0
+		var out: bool = al.champion_on_field() and al.champ.champion == id
+		var wait: float = al.champ_cd if out else al.back_in
+		var full: float = float(c["cooldown"]) if out else al.CHAMPION_BACK
+		var shade: ColorRect = cb.get_node("Shade")
+		shade.size = Vector2(cb.size.x, cb.size.y * clampf(wait / full, 0.0, 1.0))
+		shade.position.y = cb.size.y - shade.size.y
+		var lbl: Label = cb.get_node("Time")
+		lbl.text = "%d" % ceili(wait) if wait > 0.0 else ""
+		var why: String = al.champion_problem(id)
+		cb.disabled = why != "" and why != "Only during a wave"
+		cb.modulate = Color.WHITE if why == "" else Color(0.75, 0.75, 0.75)
+		cb.set_pressed_no_signal(al.aiming == "champion:" + id)
+		var state := ("On the field. Press: %s" % c["ability"]) if out else ("Carried back to the castle: can go out again in %ds" % ceili(al.back_in) if al.back_in > 0.0 else "Press, then click the field to send them out")
+		cb.tooltip_text = "%s, champion (%s)\n%s\n%s\nOne champion a battle. Downed, they're carried back to the castle, never lost.%s" % [sp["name"],
+				"the Line" if c["needs"] == "" else CD.FACTIONS[c["needs"]]["name"], c["desc"], state, "" if why == "" else "\n" + why]
+
+
+## A champion's button: their portrait in a ring of their colour.
+func _champion_button(id: String) -> Button:
+	var b := Button.new()
+	b.size = Vector2(34, 26)
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.visible = false
+	b.self_modulate = CD.SPEAKERS[AllianceData.CHAMPIONS[id]["speaker"]]["color"]
+	b.pressed.connect(func(): reinforce_pressed.emit("champion:" + id))
+	var shade := ColorRect.new()
+	shade.name = "Shade"
+	shade.color = Color(0, 0, 0, 0.55)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(shade)
+	var lbl := _label(b, Vector2(0, 4), Vector2(34, 18), Color.WHITE, 13)
+	lbl.name = "Time"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_font_color(lbl, "font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 4)
+	add_child(b)
+	return b
+
+
+## A reinforcement's button: the face of who answers, uses left in the corner.
+func _reinforce_button(key: String) -> Button:
+	var d: Dictionary = AllianceData.REINFORCEMENTS[key]
+	var b := Button.new()
+	b.size = Vector2(34, 26)
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon = Sprites.frames(d["icon"])[0]
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.visible = false
+	b.self_modulate = CD.FACTIONS[d["faction"]]["color"].lerp(Color.WHITE, 0.5)
+	b.pressed.connect(func(): reinforce_pressed.emit(key))
+	var shade := ColorRect.new()
+	shade.name = "Shade"
+	shade.color = Color(0, 0, 0, 0.55)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(shade)
+	var lbl := _label(b, Vector2(0, 4), Vector2(34, 18), Color.WHITE, 13)
+	lbl.name = "Time"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_font_color(lbl, "font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 4)
+	var uses := _label(b, Vector2(14, 14), Vector2(20, 12), Color(1, 0.95, 0.7), 10)
+	uses.name = "Uses"
+	uses.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_font_color(uses, "font_outline_color", Color.BLACK)
+	uses.add_theme_constant_override("outline_size", 3)
+	add_child(b)
+	return b
 
 
 ## A button on the ability bar (top-left of the field), with its icon, a shade that drains as
@@ -1374,6 +1542,13 @@ func _refresh_card(card: Dictionary, w, p: int, gold: int) -> void:
 		tips.append("%s (%dg): %s" % [t["name"], w.tier_cost(p, i), t["desc"]])
 	if path.has("note"):
 		tips.append(path["note"])
+	for q in w.data["paths"].size():
+		var s: Dictionary = SynergyData.for_pair(w.kind, p, q) if q != p else {}
+		if not s.is_empty():
+			tips.append("Crosspath with %s III: %s - %s%s" % [w.data["paths"][q]["name"], s["name"], s["desc"],
+					" (active)" if w.synergy.get("id", "") == s["id"] else ""])
+	if state == "ok":
+		tips.append(army.upgrade_preview(w, p))
 	b.tooltip_text = "\n".join(tips)
 	var affordable := true
 	match state:
@@ -1459,7 +1634,7 @@ func show_message(text: String) -> void:
 	message_label.text = text
 	# (Under the battle's status line in the corner, where there is one, not over it.)
 	var m = get_parent()
-	message_label.position.y = 78.0 if m != null and m.get("missions") != null and m.started and m.missions.scripted() and m.rules != null and m.rules.status() != "" else 20.0
+	message_label.position.y = 78.0 if m != null and m.get("missions") != null and m.started and m.missions.scripted() and m.rules != null and _status_text(m) != "" else 20.0
 	if message_tween:
 		message_tween.kill()
 	message_label.modulate.a = 1.0
@@ -1640,6 +1815,7 @@ func _show_cards(set_name: String) -> void:
 		away.tween_callback(c.queue_free)
 	mode_cards = []
 	picking = false
+	mode_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if set_name.begins_with("chd:") else TextServer.AUTOWRAP_OFF   # (a challenge's rules run long)
 	var modes := []
 	var narrow := false   # four cards to a row
 	var top := [Vector2(20, 636), Vector2(225, 636), Vector2(430, 636)]
@@ -1651,11 +1827,14 @@ func _show_cards(set_name: String) -> void:
 			var save_note := "Alliances %d/8 so far" % Campaign.alliance_count() if Campaign.has_save() else "against the\nOgre King"
 			modes = [["goto:campaign", "Campaign", "Unite the peoples\nof the continent\n" + save_note, Color(1.0, 0.72, 0.45), "swordsman", "campaign"],
 				["goto:classic", "Classic", "Hold the castle\nwith every unit\nfor as many waves\nas you can", Color(0.95, 0.85, 0.45), "archer", "normal"],
-				["goto:battle", "Battle Modes", "The campaign's\nkinds of battle,\nto play on\ntheir own", Color(0.85, 0.7, 1.0), "alchemist", "normal"],
-				["freeplay", "Freeplay", "Unlimited gold\nSpawn any wave\nor enemy\nThe castle can't fall", Color(0.55, 0.8, 1.0), "mage", "freeplay"],
-				["tutorial", "Tutorial", "Learn the basics\nstep by step\nThe castle can't fall", Color(0.75, 1.0, 0.55), "bard", "tutorial"],
-				["settings", "Settings", "Music and\nsound effects\nvolume", Color(0.82, 0.84, 0.9), "engineer", "settings"]]
-			spots = top + [Vector2(20, 834), Vector2(225, 834), Vector2(430, 834)]
+				["goto:expedition", "Expedition", "One army down\na long road of\nbattles\n" + ("A road begun" if Expedition.has_run() else "and relics"), Color(1.0, 0.6, 0.45), "pikeman", "expedition"],
+				["goto:battle", "Battle Modes", "The campaign's\nkinds of battle,\nand Challenges", Color(0.85, 0.7, 1.0), "alchemist", "normal"],
+				["freeplay", "Freeplay", "Unlimited gold\nAny wave or foe\nThe castle\ncan't fall", Color(0.55, 0.8, 1.0), "mage", "freeplay"],
+				["tutorial", "Tutorial", "Learn the basics\nstep by step\nThe castle\ncan't fall", Color(0.75, 1.0, 0.55), "bard", "tutorial"],
+				["settings", "Settings", "Music and\nsound effects\nvolume", Color(0.82, 0.84, 0.9), "engineer", "settings"],
+				["wardrobe", "Wardrobe", "Dress each troop\nin its own outfits\nor another\ncostume", Color(0.95, 0.62, 0.85), "martial", "settings"]]
+			narrow = true
+			spots = _narrow_spots(modes.size())
 		"classic":
 			mode_sub.text = "Classic Survival: choose your difficulty"
 			for key in Data.DIFFICULTIES:
@@ -1669,19 +1848,64 @@ func _show_cards(set_name: String) -> void:
 				modes.append(_slot_card(n))
 			modes.append(back)
 			spots = top + [Vector2(225, 834)]
-		"battle":
-			mode_sub.text = "Battle Modes: choose a kind of battle"
-			# (Castle Defense is Classic, on its own card on the main menu.)
-			for t in Scenarios.TYPES:
-				if t == "castle":
-					continue
+		"battle", "battle2":
+			# Two pages of the kinds of battle (Castle Defense is Classic, on its own card on
+			# the main menu): Challenge mode first, then the rest, MORE between the pages.
+			var page2 := set_name == "battle2"
+			mode_sub.text = "Battle Modes: choose a kind of battle" + (" (2/2)" if page2 else " (1/2)")
+			if not page2:
+				var cfg := ConfigFile.new()
+				cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
+				modes.append(["goto:challenges", "Challenges", "Ten trials of\ncommand, each\nwith its own rules\nWon: %d/10" % Challenges.won_count(cfg),
+						Color(1.0, 0.85, 0.35), "assassin", "challenge"])
+			var kinds: Array = Scenarios.TYPES.keys().filter(func(t): return t != "castle")
+			for t in (kinds.slice(BATTLE_PAGE) if page2 else kinds.slice(0, BATTLE_PAGE)):
 				var ty: Dictionary = Scenarios.TYPES[t]
 				modes.append(["goto:bm:" + t, ty["name"], ty["blurb"], ty["color"], ty["look"], t])   # its own scene behind
-			modes.append(back)
-			# Two rows of four along the bottom, clear of the castle (Back last).
+			if not page2:
+				modes.append(["goto:battle2", "More", "More kinds\nof battle", Color(0.85, 0.7, 1.0), "alchemist", ""])
+			modes.append(["goto:battle", "Back", "Back to the\nfirst page", Color(0.8, 0.8, 0.8), "goblin", ""] if page2 else back)
 			narrow = true
-			for i in modes.size():
-				spots.append(Vector2(8 + (i % 4) * (NARROW_W + 8), [636, 834][i / 4]))
+			spots = _narrow_spots(modes.size())
+		"expedition":
+			# An Expedition: carry on with the one on the road, or set out on a new one.
+			if Expedition.has_run():
+				var trip = Expedition.load_run()
+				mode_sub.text = "Expedition: %s, %d places along the road" % [trip.run["difficulty"].capitalize(), (trip.run["done"] as Array).size()]
+				modes.append(["expedition:continue", "Continue", "Back to the road\nGold %d\nArmy %d" % [int(trip.run["gold"]), (trip.run["army"] as Array).size()],
+						Color(1.0, 0.6, 0.45), "pikeman", "expedition"])
+				modes.append(["goto:exp_abandon", "Abandon", "Give up this\nexpedition and\nstart again", Color(1.0, 0.5, 0.45), "goblin", ""])
+			else:
+				mode_sub.text = "Expedition: choose your company"
+				for c in ExpData.COMPANIES:
+					var co: Dictionary = ExpData.COMPANIES[c]
+					modes.append(["goto:exp_diff:" + c, co["name"], co["text"].replace(": ", ":\n").replace(", ", ",\n"), Color(1.0, 0.6, 0.45), co["look"], "expedition"])
+			modes.append(back)
+			spots = top + [Vector2(225, 834)] if modes.size() == 4 else _row_spots(modes.size())
+		"exp_abandon":
+			mode_sub.text = "Abandon this expedition? It can't be taken up again."
+			modes.append(["expedition:abandon", "Abandon", "Give it up\nfor good", Color(1.0, 0.5, 0.45), "ogre_king", ""])
+			modes.append(["goto:expedition", "Keep It", "Back to the\nexpedition", Color(0.8, 0.8, 0.8), "pikeman", "expedition"])
+			spots = _row_spots(2)
+		"challenges", "challenges2":
+			# Challenge mode: the ten challenges over two pages, each with its medal.
+			var page2 := set_name == "challenges2"
+			mode_sub.text = "Challenges: choose your trial" + (" (2/2)" if page2 else " (1/2)")
+			var cfg := ConfigFile.new()
+			cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
+			var ids: Array = Challenges.CHALLENGES.keys()
+			for id in (ids.slice(CHALLENGE_PAGE) if page2 else ids.slice(0, CHALLENGE_PAGE)):
+				var c: Dictionary = Challenges.CHALLENGES[id]
+				var medal := int(Challenges.record(cfg, id).get("medal", 0))
+				modes.append(["goto:chd:" + id, c["name"], "%s\n%d waves\n%s" % [Challenges.grade(id), c["waves"],
+						Challenges.MEDALS[medal] + " medal" if medal > 0 else "Not won yet"],
+						MEDAL_COLORS[medal], c["look"], "challenge"])
+			if not page2:
+				modes.append(["goto:challenges2", "More", "More\nchallenges", Color(1.0, 0.85, 0.35), "assassin", "challenge"])
+			modes.append(["goto:challenges", "Back", "Back to the\nfirst page", Color(0.8, 0.8, 0.8), "goblin", ""] if page2 else \
+					["goto:battle", "Back", "Back to the\nBattle Modes", Color(0.8, 0.8, 0.8), "goblin", ""])
+			narrow = true
+			spots = _narrow_spots(modes.size())
 	if set_name.begins_with("slot:"):
 		# A save: carry on with it, start it over, or delete it.
 		var n := int(set_name.substr(5))
@@ -1708,6 +1932,36 @@ func _show_cards(set_name: String) -> void:
 		mode_sub.text = "Delete Save %d? This can't be undone." % n
 		modes.append(["delete:%d" % n, "Delete", "Erase Save %d\nfor good" % n, Color(1.0, 0.5, 0.45), "ogre_king", ""])
 		modes.append(["goto:slot:%d" % n, "Keep It", "Back to the\nsave", Color(0.8, 0.8, 0.8), "swordsman", "campaign"])
+		spots = _row_spots(2)
+	elif set_name.begins_with("exp_diff:"):
+		# A new expedition's difficulty, for the company chosen.
+		var c := set_name.substr(9)
+		mode_sub.text = "%s: choose your difficulty" % ExpData.COMPANIES[c]["name"]
+		var cfg := ConfigFile.new()
+		cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
+		for key in Data.DIFFICULTIES:
+			var card := _difficulty_card(key, "expedition:new:%s:%s" % [c, key])
+			card[2] = (card[2] as String).replace("Castle %d HP" % roundi(Data.CASTLE_HP * Data.DIFFICULTIES[key]["castle"]),
+					"Won %d" % int(cfg.get_value("expedition", "wins_" + key, 0)))
+			modes.append(card)
+		modes.append(["goto:expedition", "Back", "Back to the\ncompanies", Color(0.8, 0.8, 0.8), "goblin", ""])
+		spots = top + [Vector2(225, 834)]
+	elif set_name.begins_with("chd:"):
+		# A challenge: its rules and its record, and the way in.
+		var id := set_name.substr(4)
+		var c: Dictionary = Challenges.CHALLENGES[id]
+		var cfg := ConfigFile.new()
+		cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
+		var rec: Dictionary = Challenges.record(cfg, id)
+		mode_sub.text = "%s (%s): %s\n%s" % [c["name"], Challenges.grade(id), c["desc"], Challenges.rules_text(id).replace("\n", "; ")]
+		var medal := int(rec.get("medal", 0))
+		var best := "Tried %d, won %d" % [int(rec.get("tries", 0)), int(rec.get("wins", 0))] if not rec.is_empty() else "Not tried yet"
+		if rec.has("best_time"):
+			best += "\nBest %d:%02d\nFewest lost: %d" % [int(rec["best_time"]) / 60, int(rec["best_time"]) % 60, int(rec["fewest_lost"])]
+		modes.append(["battle:ch:%s:%s" % [id, c["difficulty"]], "Begin", (Challenges.MEDALS[medal] + " medal\n" if medal > 0 else "") + best,
+				MEDAL_COLORS[medal], c["look"], "challenge"])
+		var page := "challenges" if Challenges.CHALLENGES.keys().find(id) < CHALLENGE_PAGE else "challenges2"
+		modes.append(["goto:" + page, "Back", "Back to the\nchallenges", Color(0.8, 0.8, 0.8), "goblin", ""])
 		spots = _row_spots(2)
 	elif set_name.begins_with("bmd:"):
 		# A scenario: its difficulty.
@@ -1745,6 +1999,10 @@ func _show_cards(set_name: String) -> void:
 			card.pressed.connect(func():
 				if not picking:
 					show_settings())
+		elif key == "wardrobe":
+			card.pressed.connect(func():
+				if not picking:
+					show_wardrobe())
 		elif key.begins_with("classic:"):
 			card.pressed.connect(func():
 				if not picking:
@@ -1799,6 +2057,16 @@ func _when(unix: int) -> String:
 		return "Today %02d:%02d" % [d["hour"], d["minute"]]
 	var mon: String = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d["month"] - 1]
 	return "%s %d" % [mon, d["day"]] + ("" if d["year"] == now["year"] else " %d" % d["year"])
+
+
+## Where n narrow cards sit: rows of four along the bottom, clear of the castle (a third row
+## above them when there are more than eight).
+func _narrow_spots(n: int) -> Array:
+	var out := []
+	var rows := ceili(n / 4.0)
+	for i in n:
+		out.append(Vector2(8 + (i % 4) * (NARROW_W + 8), 834 - (rows - 1 - i / 4) * 198))
+	return out
 
 
 ## Where n cards (up to three) sit in the top row, centred.
@@ -1866,7 +2134,7 @@ func show_battle_maps(t: String, first := "") -> void:
 		v.queue_free()
 		_show_cards(then)
 	v.start.connect(func(id: String): close.call("bmd:" + id))
-	v.back.connect(func(): close.call("battle"))
+	v.back.connect(func(): close.call("battle" if Scenarios.TYPES.keys().filter(func(k): return k != "castle").find(t) < BATTLE_PAGE else "battle2"))
 	add_child(v)
 	_place_battlefields()
 
@@ -1891,6 +2159,12 @@ func _difficulty_card(diff: String, key: String) -> Array:
 
 ## Cards are 190 wide, three to a row; narrow ones (NARROW_W) go four to a row.
 const NARROW_W := 150.0
+const BATTLE_PAGE := 5       # kinds of battle on the Battle Modes' first page (after Challenges)
+const CHALLENGE_PAGE := 6    # challenges on Challenge mode's first page
+const MEDAL_COLORS := [Color(0.85, 0.85, 0.9), Color(0.85, 0.6, 0.35), Color(0.85, 0.88, 0.95), Color(1.0, 0.85, 0.3)]
+const Challenges = preload("res://scripts/mission/challenges.gd")
+const Expedition = preload("res://scripts/expedition/expedition.gd")
+const ExpData = preload("res://scripts/expedition/expedition_data.gd")
 
 
 func _mode_card(m: Array, at: Vector2, delay: float, w := 190.0) -> Button:
@@ -1908,7 +2182,7 @@ func _mode_card(m: Array, at: Vector2, delay: float, w := 190.0) -> Button:
 	_font_color(name, "font_outline_color", Color.BLACK)
 	name.add_theme_constant_override("outline_size", 4)
 	var icon := TextureRect.new()
-	icon.texture = m[4] if m[4] is Texture2D else Sprites.frames(m[4])[0]
+	icon.texture = m[4] if m[4] is Texture2D else Sprites.troop_icon(m[4])   # (a troop in the costume it wears)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.size = Vector2(48, 48)
@@ -2266,11 +2540,147 @@ func show_settings() -> void:
 	var sub := _label(panel, Vector2(30, 66), Vector2(400, 22), Color(0.75, 0.75, 0.72), 14)
 	sub.text = "Volume"
 	_volume_sliders(panel, 30.0, 96.0)
-	var close := _button(panel, Vector2(170, 192), Vector2(120, 42), "Done")
+	var close := _button(panel, Vector2(245, 192), Vector2(120, 42), "Done")
 	close.pressed.connect(dim.queue_free)
+	var credits := _button(panel, Vector2(95, 192), Vector2(120, 42), "Credits")
+	credits.pressed.connect(show_credits)
 	panel.scale = Vector2(0.9, 0.9)
 	panel.pivot_offset = panel.size / 2
 	create_tween().tween_property(panel, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The Wardrobe (title menu): each troop in its own outfits ("Default") or its other
+## costume (Sprites.SKINS), with how it looks plain and at tier 3 in each path. Kept in
+## the settings, not a save (game/wardrobe.gd).
+func show_wardrobe() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.7)
+	dim.size = Vector2(WIDTH, HEIGHT)
+	add_child(dim)
+	_center(dim)
+	_bleed(dim)
+	dim.set_meta("wardrobe", true)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", Forge.box("dialog"))
+	panel.position = Vector2(20, 50)
+	panel.size = Vector2(600, 940)
+	dim.add_child(panel)
+	dim.set_meta("fit_w", 610.0)
+	_place_centered(dim)
+	var title := _label(panel, Vector2(0, 14), Vector2(600, 40), Color(1, 0.85, 0.3), 30)
+	title.text = "Wardrobe"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sub := _label(panel, Vector2(20, 58), Vector2(560, 22), Color(0.75, 0.75, 0.72), 14)
+	sub.text = "Each troop's look: plain, then at tier 3 in each path"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(14, 90)
+	scroll.size = Vector2(572, 770)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	for kind in Sprites.SKINS:
+		list.add_child(_wardrobe_row(kind))
+	var close := _button(panel, Vector2(240, 876), Vector2(120, 44), "Done")
+	close.pressed.connect(func():
+		dim.queue_free()
+		_show_cards("top"))   # (the menu's cards show the troops as now dressed)
+
+
+## One troop in the Wardrobe: its name, a button for each costume, and that costume's looks.
+func _wardrobe_row(kind: String) -> Control:
+	var row := Panel.new()
+	row.custom_minimum_size = Vector2(556, 84)
+	row.add_theme_stylebox_override("panel", Forge.box("dialog"))
+	row.name = kind
+	var d: Dictionary = Data.Troops.WARRIORS[kind]
+	var name := _label(row, Vector2(12, 6), Vector2(220, 26), Color(1, 0.9, 0.6), 19)
+	name.text = d["name"]
+	var choices := [["", "Default"]]
+	for sk in Sprites.SKINS[kind]:
+		choices.append([sk, Sprites.SKINS[kind][sk]])
+	var buttons := []
+	var icons := []
+	for p in 5:
+		var icon := TextureRect.new()
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.size = Vector2(56, 56)
+		icon.position = Vector2(244 + p * 62, 14)
+		icon.tooltip_text = "Plain" if p == 0 else str(d["paths"][p - 1]["name"]) if p - 1 < d["paths"].size() else ""
+		row.add_child(icon)
+		icons.append(icon)
+	var dress := func():
+		var look := Sprites.look_kind(kind)
+		for p in 5:
+			var outfit := "%s_p%d" % [look, p - 1]
+			icons[p].texture = Sprites.frames(outfit if p > 0 and Sprites.SPRITES.has(outfit) else look)[0]
+		for b in buttons:
+			b.button_pressed = b.get_meta("skin") == Wardrobe.wearing(kind)
+			b.modulate = Color.WHITE if b.button_pressed else Color(0.6, 0.6, 0.6)   # (the costume worn stands out)
+	for i in choices.size():
+		var b := _button(row, Vector2(12 + i * 112, 38), Vector2(106, 36), choices[i][1])
+		_font_size(b, "font_size", 14 if choices[i][1].length() < 13 else 12)
+		b.toggle_mode = true
+		b.set_meta("skin", choices[i][0])
+		b.pressed.connect(func():
+			Wardrobe.choose(kind, choices[i][0])
+			dress.call())
+		buttons.append(b)
+	dress.call()
+	return row
+
+
+const CREDITS := """Hold the Line
+
+Music and sound effects are composed in code by the game itself.
+
+Made with the Godot Engine (godotengine.org).
+
+Fonts, each under the SIL Open Font License 1.1 (openfontlicense.org):
+Jersey 10 - Copyright 2023 The Soft Type Project Authors
+Pixelify Sans - Copyright 2021 The Pixelify Sans Project Authors
+Silkscreen - Copyright 2001 The Silkscreen Project Authors
+
+Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved.
+ENet - Copyright (c) 2002-2020 Lee Salzman (MIT license).
+Mbed TLS - Copyright The Mbed TLS Contributors (Apache License 2.0)."""
+
+
+## Credits and the notices the engine and fonts ask to ship with the game.
+func show_credits() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.size = Vector2(WIDTH, HEIGHT)
+	add_child(dim)
+	_center(dim)
+	_bleed(dim)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", Forge.box("dialog"))
+	panel.position = Vector2(40, 140)
+	panel.size = Vector2(560, 720)
+	dim.add_child(panel)
+	dim.set_meta("fit_w", 570.0)
+	_place_centered(dim)
+	var title := _label(panel, Vector2(0, 16), Vector2(560, 40), Color(1, 0.85, 0.3), 30)
+	title.text = "Credits"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(24, 66)
+	scroll.size = Vector2(512, 572)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var body := Label.new()
+	body.custom_minimum_size = Vector2(496, 0)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 13)
+	body.add_theme_color_override("font_color", Color(0.85, 0.85, 0.82))
+	body.text = CREDITS + "\n\n--- Godot Engine ---\n" + Engine.get_license_text()
+	scroll.add_child(body)
+	var close := _button(panel, Vector2(220, 656), Vector2(120, 42), "Back")
+	close.pressed.connect(dim.queue_free)
 
 
 ## survived = waves cleared this game; previous = this mode's record before it.
@@ -2302,7 +2712,7 @@ func show_end(won: bool, survived: int, previous: int, endless: bool, why := "")
 
 
 ## The end of a Battle Modes scenario: how it went, the best result, and Play again.
-func show_battle_end(won: bool, name: String, summary: String, record: String, again_key: String, survived := -1) -> void:
+func show_battle_end(won: bool, name: String, summary: String, record: String, again_key: String, survived := -1, again_label := "Play again") -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.7)
 	dim.size = Vector2(WIDTH, HEIGHT)
@@ -2323,7 +2733,7 @@ func show_battle_end(won: bool, name: String, summary: String, record: String, a
 	var rec := _label(dim, Vector2(0, 424), Vector2(WIDTH, 26), Color(1, 0.85, 0.3), 16)
 	rec.text = record
 	rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var again := _button(dim, Vector2(110, 470), Vector2(200, 56), "Play again")
+	var again := _button(dim, Vector2(110, 470), Vector2(200, 56), again_label)
 	again.pressed.connect(func(): battle_again.emit(again_key))
 	var menu := _button(dim, Vector2(330, 470), Vector2(200, 56), "Main menu")
 	menu.pressed.connect(func(): restart_pressed.emit())
@@ -2411,6 +2821,17 @@ func show_world_map(campaign) -> Control:
 	add_child(m)
 	_center(m)
 	return m
+
+
+## The Expedition's road between battles (scripts/expedition/expedition_view.gd).
+func show_expedition(trip) -> Control:
+	hide_world_map()
+	var v := preload("res://scripts/expedition/expedition_view.gd").new()
+	v.setup(self, trip)
+	world_map = v   # (one full-screen map at a time: hide_world_map takes it away too)
+	add_child(v)
+	_center(v)
+	return v
 
 
 func hide_world_map() -> void:
@@ -2650,6 +3071,7 @@ var orders_for = null          # the first of the units the box was built for (f
 var orders_units := []         # the units the box gives orders to (one, or the group)
 var orders_main = null
 var orders_ui := {}            # the box's controls, by name
+var orders_page := 0           # 0: the everyday orders; 1: More (stance, self-preservation, focus, protect, flank)
 var orders_syncing := false    # set while the box is brought in step with its units (its controls' own signals are ignored then)
 
 
@@ -2796,7 +3218,13 @@ func _open_orders(main, units: Array) -> void:
 	var close := _button(box, Vector2(box.size.x - 40, 4), Vector2(34, 34), "X") if compact else _button(box, Vector2(box.size.x - 36, 4), Vector2(28, 24), "X")
 	close.tooltip_text = "Close the orders, back to the upgrades [O]"
 	close.pressed.connect(_close_orders)
-	var who := _label(box, Vector2(box.size.x - 40, 30), Vector2(36, 40), Color(1, 0.85, 0.3), 11)
+	var more := _button(box, Vector2(box.size.x - 40, 40), Vector2(34, 34), "..." if orders_page == 0 else "<") if compact else _button(box, Vector2(box.size.x - 36, 30), Vector2(28, 22), "..." if orders_page == 0 else "<")
+	more.tooltip_text = "More orders: reserve, disengage, fall back, self-preservation, focus fire, protect, flank" if orders_page == 0 else "Back to the everyday orders"
+	more.pressed.connect(func():
+		orders_page = 1 - orders_page
+		_open_orders(main, orders_units.filter(func(w): return is_instance_valid(w))))
+	orders_ui["more"] = more
+	var who := _label(box, Vector2(box.size.x - 40, 56 if not compact else 76), Vector2(36, 40), Color(1, 0.85, 0.3), 11)
 	who.text = str(units.size()) if units.size() > 1 else ""
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	who.tooltip_text = "%d troops get these orders" % units.size()
@@ -2822,6 +3250,11 @@ func _open_orders(main, units: Array) -> void:
 			"right": "The right side, and a little of the middle", "back": "The back half of the field, in front of the castle",
 			"draw": "Drag out an area of your own on the field, any size [D]"}
 	var y := 4.0
+	tips.merge({"intercept": "Whatever's about to get past its post first (the deepest of them), then what's after an objective",
+			"fallen": "Whatever's standing over a downed ally first, while a Healer gets to them"})
+	if orders_page == 1:
+		_open_more_orders(main, box, units, y)
+		return
 	if not fighters.is_empty():
 		_order_row(box, y, "Target [T]", "priority", Warrior.priorities_for(main), Warrior.PRIORITY_NAMES, tips)
 		y += ORDER_ROW
@@ -2866,9 +3299,13 @@ func _open_orders(main, units: Array) -> void:
 		if not main.rules.followable().any(func(o): return o.is_mover()):
 			layouts.erase("escort")
 		var fnames := {}
+		var ftips := {}
 		for k in layouts:
-			fnames[k] = main.Formation.NAMES[k]
-		_order_row(box, y, "Formation", "formation", layouts, fnames, main.Formation.TIPS)
+			fnames[k] = main.Formation.SHORT[k]
+			ftips[k] = main.Formation.TIPS[k] + _bonus_tip(main, k)
+		_order_row(box, y, "Formation", "formation", layouts.slice(0, 4), fnames, ftips)
+		y += ORDER_ROW
+		_order_row(box, y, "", "formation2", layouts.slice(4), fnames, ftips)
 		y += ORDER_ROW
 		var shape := ["left", "right", "save", "load", "none"]
 		var snames := {"left": "Turn left", "right": "Turn right", "save": "Save", "load": "Saved", "none": "Break up"}
@@ -2904,8 +3341,36 @@ func _order_from_box(field: String, value) -> void:
 				orders_main.orders.start_area_pick(units)
 			else:
 				orders_main.orders.give_order("area", orders_main.orders.area_preset(value), units)
-		"formation":
+		"formation", "formation2":
 			orders_main.formation_ctl.make_formation(units, value)
+		"stance":
+			match value:
+				"normal":
+					orders_main.orders.release(units)
+				"reserve":
+					orders_main.orders.give_order("reserve", true, units)
+				"disengage":
+					orders_main.orders.disengage(units)
+				"fall_back":
+					orders_main.orders.fall_back(units)
+				"gateway":
+					orders_main.gateways.send(units)
+		"gate":
+			orders_main.orders.start_pick("link", units)
+		"cmd":
+			if value == "flank":
+				var on: bool = not units.filter(func(w): return w.is_melee()).all(func(w): return w.flank)
+				orders_main.orders.give_order("flank", on, units)
+			else:
+				orders_main.orders.start_pick(value, units)
+		"retreat_at", "return_post":
+			orders_main.orders.give_order(field, value, units)
+		"preset":
+			var bits: PackedStringArray = str(value).split(":")
+			if bits[0] == "save":
+				orders_main.presets.save(units[0], bits[1])
+			else:
+				orders_main.presets.apply(units, bits[1])
 		"shape":
 			match value:
 				"left":
@@ -2913,16 +3378,107 @@ func _order_from_box(field: String, value) -> void:
 				"right":
 					orders_main.formation_ctl.turn_formation(units, PI / 4.0)
 				"save":
-					if not orders_main.formation_ctl.save_formation(units):
+					if not orders_main.formation_ctl.save_formation(units, orders_main.formation_ctl.slot_for(units)):
 						show_message("Lay them out in a formation first")
 				"load":
-					if orders_main.formation_ctl.load_formation(units) == null:
+					if orders_main.formation_ctl.load_formation(units, orders_main.formation_ctl.slot_for(units)) == null:
 						show_message("No saved formation yet")
 				"none":
 					orders_main.formation_ctl.leave_formation(units)
 		_:
 			orders_main.orders.give_order(field, value, units)
 	_refresh_orders(orders_main, null)
+
+
+## The More orders page: stance (reserve, disengage, fall back), self-preservation, what to
+## do after a kill, and the orders that wait for a click (focus fire, protect, a fall-back
+## point) or switch (flank).
+func _open_more_orders(main, box: Panel, units: Array, y: float) -> void:
+	var movers := units.filter(func(w): return not w.is_emplacement() and not w.wall_guard)
+	var tips := {"normal": "Fights as its orders say (sends a reserve into battle)",
+		"reserve": "Hold in Reserve: stays at its post and starts no fight until sent in (it still strikes what comes right up to it)",
+		"disengage": "Breaks off now and goes back to its post, stopping for no one (it strikes only what it passes)",
+		"fall_back": "Falls back to its fall-back point (set one below; else a little behind its post). Its post moves there",
+		0.0: "Fights on, however hurt", 0.25: "Falls back to be mended below a quarter of its health (when it's under attack)",
+		0.4: "Falls back below 40% health", 0.6: "Falls back below 60% health: the most careful",
+		false: "Its foe down, it looks for the next from where it is", true: "Return to Post: its foe down, it walks back to its post before picking another",
+		"focus": "Focus Fire: click an enemy; these go for it first while it's within their orders' reach",
+		"protect": "Protect: click a troop; these keep by it and go for whatever comes at it first",
+		"fallback": "Click the spot these fall back to when told to (Fall back above)",
+		"flank": "Flank: blades go round to their foe's side or back before closing in (not Pikemen: they hold their front)",
+		"gateway": "Through Gateway: walks to the nearest linked Runic Gateway and crosses to the other (its post moves there)",
+		"link": "Link: click another Runic Gateway to link this one to it instead"}
+	var gates := units.filter(func(w): return w.kind == "gateway")
+	if not gates.is_empty() and gates.size() == units.size():
+		_order_row(box, y, "Gateway", "gate", ["link"], {"link": "Link to…"}, tips)
+		orders_ui["gate"]["link"].toggle_mode = false
+		y += ORDER_ROW
+	if not movers.is_empty():
+		var stances := ["normal", "reserve", "disengage", "fall_back"]
+		if main.gateways.all().any(func(g): return main.gateways.linked(g) != null):
+			stances.append("gateway")
+		_order_row(box, y, "Stance", "stance", stances,
+				{"normal": "Normal", "reserve": "Reserve", "disengage": "Disengage", "fall_back": "Fall back", "gateway": "Gateway"}, tips)
+		y += ORDER_ROW
+		for k in orders_ui["stance"]:
+			if k != "normal" and k != "reserve":
+				orders_ui["stance"][k].toggle_mode = false
+		_order_row(box, y, "Retreat at", "retreat_at", main.orders.RETREAT_LEVELS,
+				{0.0: "Never", 0.25: "25%", 0.4: "40%", 0.6: "60%"}, tips)
+		y += ORDER_ROW
+		_order_row(box, y, "After a kill", "return_post", [false, true], {false: "Next foe", true: "Back to post"}, tips)
+		y += ORDER_ROW
+	var builders := units.filter(func(w): return not w.summoned and w.clone_of == null)
+	if not builders.is_empty():
+		_order_row(box, y, "Build", "preset", ["save:A", "apply:A", "save:B", "apply:B"],
+				{"save:A": "Save A", "apply:A": "Apply A", "save:B": "Save B", "apply:B": "Apply B"},
+				{"save:A": "Save this troop's upgrades (in the order bought) as its kind's build A", "apply:A": "Buy the next steps of build A for these, as far as the gold goes",
+				"save:B": "Save as build B", "apply:B": "Buy the next steps of build B"})
+		for k in orders_ui["preset"]:
+			orders_ui["preset"][k].toggle_mode = false
+		y += ORDER_ROW
+	_order_row(box, y, "Orders", "cmd", ["focus", "protect", "fallback", "flank"],
+			{"focus": "Focus fire…", "protect": "Protect…", "fallback": "Fall-back pt…", "flank": "Flank"}, tips)
+	for k in ["focus", "protect", "fallback"]:
+		orders_ui["cmd"][k].toggle_mode = false
+	y += ORDER_ROW
+	var meaning := _label(box, Vector2(10, y + 2), Vector2(box.size.x - 20, maxf(box.size.y - y - 4.0, 0.0)), Color(0.9, 0.9, 0.85), 11)
+	meaning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meaning.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	meaning.mouse_filter = Control.MOUSE_FILTER_PASS
+	orders_ui["meaning"] = meaning
+	_refresh_orders(main, null)
+
+
+func _retreat_level(v: float) -> float:
+	var best := 0.25
+	for l in [0.25, 0.4, 0.6]:
+		if absf(v - l) < absf(v - best):
+			best = l
+	return best
+
+
+func _more_meaning(units: Array) -> String:
+	var bits := []
+	var res := units.filter(func(w): return w.reserve).size()
+	if res > 0:
+		bits.append("%d held in reserve" % res)
+	var foc := units.filter(func(w): return w.focus != null and is_instance_valid(w.focus) and not w.focus.dead)
+	if not foc.is_empty():
+		bits.append("focusing fire")
+	var prot := units.filter(func(w): return w.protect != null and is_instance_valid(w.protect) and w.priority == "protect")
+	if not prot.is_empty():
+		bits.append("protecting the %s" % prot[0].protect.label.to_lower())
+	var fl := units.filter(func(w): return w.flank)
+	if not fl.is_empty():
+		bits.append("flanking")
+	var head := "Orders here go to all %d. " % units.size() if units.size() > 1 else ""
+	return head + ("Now: " + ", ".join(bits) + "." if not bits.is_empty() else "Explicit orders come first, then falling back when hurt, reserve, protect, formation, focus, then target priority.")
+
+
+## A formation's bonus, as a tooltip line (formation.gd bonus_text).
+func _bonus_tip(main, k: String) -> String:
+	return main.Formation.bonus_text(k)
 
 
 func _layout_of(main, w) -> String:
@@ -2955,12 +3511,16 @@ func _refresh_orders(main, _w) -> void:
 	var fighters := now.filter(func(w): return w.uses_targeting())
 	var healers := now.filter(func(w): return w.is_mobile_healer())
 	var movers := now.filter(func(w): return not w.is_emplacement() and not w.wall_guard)
-	if orders_ui.has("area") != movers.any(func(w): return w.move_mode == "guard"):
+	if orders_page == 0 and orders_ui.has("area") != movers.any(func(w): return w.move_mode == "guard"):
 		_open_orders(main, now)   # (the Area row comes and goes with Guard area)
 		return
 	var answering := fighters.filter(func(w): return not w.is_emplacement() and not w.wall_guard)
 	var current := {
 		"formation": _common(movers, func(w): return _layout_of(main, w)),
+		"formation2": _common(movers, func(w): return _layout_of(main, w)),
+		"stance": _common(movers, func(w): return "reserve" if w.reserve else "normal"),
+		"retreat_at": _common(movers, func(w): return 0.0 if w.danger_mode == "fight" else _retreat_level(w.retreat_at)),
+		"return_post": _common(movers, func(w): return w.return_post),
 		"priority": _common(fighters.filter(func(w): return not w.is_mobile_healer()), func(w): return w.priority),
 		"care": _common(healers, func(w): return w.care()),
 		"commit": _common(fighters, func(w): return w.commit),
@@ -2988,6 +3548,15 @@ func _refresh_orders(main, _w) -> void:
 		var fo = b.get_meta("follow") if b.has_meta("follow") else null
 		var a = _common(movers, func(w): return w.anchor)
 		b.set_pressed_no_signal(a != null and a == fo or (fo == null and a == null and _common(movers, func(w): return w.anchor == null) == true))
+	if orders_ui.has("cmd") and orders_ui["cmd"].has("flank"):
+		var melee := now.filter(func(w): return w.is_melee() and not w.data.get("pike", false))
+		orders_ui["cmd"]["flank"].disabled = melee.is_empty()
+		orders_ui["cmd"]["flank"].set_pressed_no_signal(not melee.is_empty() and melee.all(func(w): return w.flank))
+	if orders_page == 1:
+		var info: Label = orders_ui["meaning"]
+		info.text = _more_meaning(now)
+		info.tooltip_text = info.text
+		return
 	var meaning: Label = orders_ui["meaning"]
 	if now.size() == 1:
 		meaning.text = orders_meaning(now[0])

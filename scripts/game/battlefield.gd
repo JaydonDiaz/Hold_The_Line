@@ -46,6 +46,20 @@ func get_enemies() -> Array:
 ## Living enemies whose centres may be within r of p (some a little further): only the
 ## grid cells around p, so crowds of enemies don't each check every other enemy.
 ## The grid is built once a frame from where enemies were then.
+## The enemy under a click at p (the nearest within its own size and a little), or null.
+func enemy_at(p: Vector2):
+	var best = null
+	var best_d := INF
+	for e in enemies_near(p, 60.0):
+		if e.dead:
+			continue
+		var d: float = e.position.distance_to(p) - float(e.radius)
+		if d <= 12.0 and d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
 func enemies_near(p: Vector2, r: float) -> Array:
 	var f := Engine.get_process_frames()
 	if f != _grid_frame:
@@ -104,10 +118,11 @@ func threats() -> Array:
 ## Shattercraft: a Brittle foe killed shatters, hurting every enemy round it; a first
 ## shatter (gen 0, not itself set off by a shatter) at Avalanche makes a few more Brittle.
 ## Those, when they go, shatter too but spread nothing: no endless chain.
-func shatter(at: Vector2, fx: Dictionary, brittle: Dictionary, gen: int, by: String) -> void:
+func shatter(at: Vector2, fx: Dictionary, brittle: Dictionary, gen: int, by: String, by_unit = null) -> void:
 	var r: float = fx["radius"]
 	var near := enemies_near(at, r + 40.0).filter(func(e): return not e.dead and e.position.distance_to(at) <= r + e.radius)
 	main.credit = by
+	main.credit_by = by_unit if is_instance_valid(by_unit) else null
 	shatter_depth += 1
 	for e in near:
 		if is_instance_valid(e) and not e.dead:
@@ -152,7 +167,7 @@ func enemies_changed() -> void:
 
 ## A unit has died for good, so a grave (or a ruin) marks the spot.
 func add_grave(w) -> void:
-	if w.summoned or w.clone_of != null or w is Barricade:
+	if w.summoned or w.clone_of != null or w is Barricade or w.from_allies():
 		return
 	var g := Grave.new()
 	g.setup_from(w)

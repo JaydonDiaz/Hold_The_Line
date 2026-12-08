@@ -10,7 +10,8 @@ var slow := 0.5
 var poison := {}         # dps, duration, stacks: a stack every POISON_TICK while inside
 var source := 0          # instance id of the Alchemist whose cloud it is
 var credit := ""         # campaign XP: the unit kind whose ground this is
-var style := "plants"    # "plants", "toxic" or "fire"
+var credit_by = null     # ...and the soldier (veterancy)
+var style := "plants"    # "plants", "toxic", "fire" or "ice" (a Permafrost patch: slows only)
 var dps := 0.0           # damage per second to everything inside (thorns, napalm)
 var poison_tick := 0.0
 var life := 4.0
@@ -28,6 +29,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if main.campaign:
 		main.credit = credit
+	main.credit_by = credit_by
 	t += delta
 	if t >= life:
 		queue_free()
@@ -62,6 +64,9 @@ func _draw() -> void:
 		return
 	if style == "fire":
 		_draw_fire(a)
+		return
+	if style == "ice":
+		_draw_ice(a)
 		return
 	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.6))
 	Sprites.disc(self, Vector2.ZERO, radius, Color(0.2, 0.45, 0.15, 0.35 * a))
@@ -104,3 +109,16 @@ func _draw_fire(a: float) -> void:
 		var h := 4.0 + float((flick + i * 5) % 4) * 2.0
 		draw_rect(Rect2(p + Vector2(-2.5, -h), Vector2(5, h)), Color(1.0, 0.45, 0.1, 0.85 * a))
 		draw_rect(Rect2(p + Vector2(-1, -h * 0.6), Vector2(2, h * 0.6)), Color(1.0, 0.9, 0.3, 0.9 * a))
+
+
+func _draw_ice(a: float) -> void:
+	# Frozen ground: a pale sheen with a rim of frost and a few glints.
+	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.6))
+	Sprites.disc(self, Vector2.ZERO, radius, Color(0.7, 0.9, 1.0, 0.25 * a))
+	draw_arc(Vector2.ZERO, radius, 0, TAU, 48, Color(0.85, 0.97, 1.0, 0.6 * a), 2.0, true)
+	draw_set_transform(Vector2.ZERO)
+	for i in tufts.size() / 3:
+		var p: Vector2 = tufts[i][0]
+		var k := fmod(t * 1.3 + i * 0.29, 1.0)
+		draw_line(p + Vector2(-2, 0), p + Vector2(2, 0), Color(1, 1, 1, a * (1.0 - k)), 1.0)
+		draw_line(p + Vector2(0, -2), p + Vector2(0, 2), Color(1, 1, 1, a * (1.0 - k)), 1.0)

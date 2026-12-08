@@ -3,11 +3,13 @@ extends RefCounted
 ## battle in a chosen mode.
 ## Part of the game controller: `main` is main.gd, which holds the battle's shared state.
 
+const Wardrobe = preload("res://scripts/game/wardrobe.gd")
 const Main = preload("res://scripts/main.gd")
 const Data = preload("res://scripts/data/data.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const Audio = preload("res://scripts/audio/audio.gd")
 const Tutorial = preload("res://scripts/ui/tutorial.gd")
+const AllianceData = preload("res://scripts/data/alliance_data.gd")
 const Maps = preload("res://scripts/campaign/maps.gd")
 const MissionRules = preload("res://scripts/mission/rules.gd")
 const Scenarios = preload("res://scripts/mission/scenarios.gd")
@@ -28,6 +30,8 @@ func build() -> void:
 	_size_window()
 	main.audio = Audio.new()
 	main.add_child(main.audio)
+	if Wardrobe.for_player():
+		Wardrobe.load_choice()   # the costumes the player picked (title menu: Wardrobe)
 	main.get_tree().node_added.connect(main.effects._click_on_press)   # every button, menus and HUD alike, ticks when pressed
 	for b in main.find_children("*", "BaseButton", true, false):
 		main.effects._click_on_press(b)
@@ -46,6 +50,7 @@ func build() -> void:
 	main.ambience.main = main
 	main.ambience.setup("normal")
 	main.powers.main = main
+	main.alliance.main = main
 	main.ground_vp.disable_3d = true
 	main.ground_vp.transparent_bg = false
 	main.ground_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
@@ -61,7 +66,7 @@ func build() -> void:
 	main.add_child(ground_sprite)
 	main.castle.top_part.castle = main.castle
 	main.add_child(main.contracts)
-	for layer in [main.hazards, main.conduits, main.grave_layer, main.corpse_layer, main.wall_layer, main.warrior_layer, main.bells, main.castle, main.castle.top_part, main.enemy_layer, main.night, main.powers, main.fx_layer, main.ambience, main.overlay]:
+	for layer in [main.hazards, main.terrain, main.conduits, main.grave_layer, main.corpse_layer, main.wall_layer, main.warrior_layer, main.bells, main.castle, main.castle.top_part, main.enemy_layer, main.night, main.powers, main.alliance, main.fx_layer, main.ambience, main.overlay]:
 		main.add_child(layer)
 	main.overlay.draw.connect(main.drawing._draw_overlay)
 	for sig in [main.enemy_layer.child_entered_tree, main.enemy_layer.child_exiting_tree]:
@@ -72,6 +77,7 @@ func build() -> void:
 	main.hud.process_mode = Node.PROCESS_MODE_ALWAYS   # stays clickable while the game is paused
 	main.add_child(main.hud)
 	main.hud.hire_pressed.connect(main.hiring._on_hire_pressed)
+	main.hud.army.connect_main(main)
 	main.hud.start_wave_pressed.connect(main.waves.start_wave)
 	main.hud.upgrade_pressed.connect(main.groups.upgrade_selected)
 	main.hud.sell_pressed.connect(main.formation_ctl.sell_selected)   # (Sell, Sell all or Rebuy: see sell_selected)
@@ -102,6 +108,7 @@ func build() -> void:
 	main.hud.ability_pressed.connect(main.castle_ctl.ability_item)
 	main.hud.repair_pressed.connect(main.castle_ctl.repair_castle)
 	main.hud.power_pressed.connect(func(k): main.powers.trigger(k))
+	main.hud.reinforce_pressed.connect(func(k): main.alliance.trigger(k))
 	main.hud.group_kind_pressed.connect(func(k): main.groups.filter_group(k, Input.is_key_pressed(KEY_SHIFT)))
 	main.get_viewport().size_changed.connect(_fit_screen)
 	_fit_screen()
@@ -235,9 +242,10 @@ func choose_mode(mode: String) -> void:
 	main.castle_warned = 0
 	main.hud.foe_queue.clear()
 	main.campaign = mode == "campaign"
-	main.mission = Campaign.mission() if main.campaign else (Scenarios.get_scenario(main.battle_id) if main.battle_id != "" else {})
+	main.mission = AllianceData.with_operations(Campaign.mission(), Campaign.mission_id, Campaign.completed) if main.campaign else (Scenarios.get_scenario(main.battle_id) if main.battle_id != "" else {})
 	main.rules = MissionRules.make(main.mission)
 	main.rules.setup(main, main.mission)
+	main.challenge = preload("res://scripts/game/challenge.gd").make(main, main.mission)
 	main.waves._show_castle(main.rules.has_castle())
 	# The battle's pace: forced auto-play gives a few seconds to deploy, then sends the
 	# waves itself, a window apart (see pace_window). (Speed and pause work as ever.)
@@ -262,6 +270,13 @@ func choose_mode(mode: String) -> void:
 	main.hazards.setup(main, Maps.get_map(main.map_id), main.mission)
 	main.bells.setup(main, main.mission, Maps.get_map(main.map_id))
 	main.conduits.setup(main, Maps.get_map(main.map_id))
+	# Regional terrain (terrain_data.gd) is live on its maps in the campaign, and in Classic
+	# played on one of the campaign's battlefields; the open meadow, the Tutorial and
+	# Freeplay have none (the Sandbox's Battlefield turns it on there).
+	main.terrain_open = mode != "tutorial" and mode != "freeplay" and main.map_id != "" and (main.missions.scripted() or classic)
+	if main.custom != null:
+		main.custom.field = ""
+	main.terrain.setup(main, main.map_id)
 	main.contracts.setup(main, main.mission)
 	main.night.setup(main, main.mission)
 	if main.paths.has_terrain():
@@ -294,6 +309,11 @@ func choose_mode(mode: String) -> void:
 	if main.missions.scripted():
 		main.missions._begin_mission()
 	main.rules.start()
+	if main.mission.has("expedition"):
+		# An Expedition's battle: its army onto the field, its relics taken up.
+		main.expedition = preload("res://scripts/expedition/expedition.gd").load_run()
+		if main.expedition != null:
+			main.expedition.deploy(main)
 	if main.waves.survival():
 		main.best_before = main.waves._best_record()
 		if main.best_before > 0:

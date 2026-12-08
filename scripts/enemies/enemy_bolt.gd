@@ -32,7 +32,9 @@ func _process(delta: float) -> void:
 			hit[w] = true
 			main.dmg_src = "bolts"
 			main.hurt_by = shooter if is_instance_valid(shooter) else null
+			main.hit_area = true   # (a piercing bolt: what goes through a line, as an area attack does)
 			w.take_damage(damage * pow(1.0 - falloff, hit.size() - 1))
+			main.hit_area = false
 			main.hurt_by = null
 			main.dmg_src = ""
 			main.effects.spawn_burst(w.position + Vector2(0, -8), 8.0, Color(0.85, 0.8, 0.7))

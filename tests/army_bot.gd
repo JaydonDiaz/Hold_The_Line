@@ -495,6 +495,19 @@ func _assault() -> void:
 ## nearest troops are moved onto them.
 func _hunt() -> void:
 	var left: Array = main.battlefield.get_enemies()
+	# A boss hanging back (a Mourning Hand calling up its dead) while its wave thins out:
+	# as a player would, send the three nearest fighters at it.
+	var boss = null
+	for e in left:
+		if e.boss and not e.dead:
+			boss = e
+	if boss != null and main.spawn_queue.is_empty() and left.size() <= 8:
+		var fighters: Array = main.battlefield.get_warriors().filter(func(w): return w.is_active() and not w.is_emplacement() \
+				and not w.is_mobile_healer() and w.anchor == null and w.attack_range < 60.0)
+		fighters.sort_custom(func(a, b2): return a.position.distance_to(boss.position) < b2.position.distance_to(boss.position))
+		for w in fighters.slice(0, 3):
+			if w.post.distance_to(boss.position) > 50.0:
+				w.order_to(main.paths.open_spot(main.hiring._clamp_post(boss.position)))
 	var clearing: bool = type in ["assault", "citadel"] and main.rules.get("phase") == "clear"
 	if (not main.wave_active and not clearing) or left.size() > 3 or not main.spawn_queue.is_empty() or left.is_empty():
 		lull = 0

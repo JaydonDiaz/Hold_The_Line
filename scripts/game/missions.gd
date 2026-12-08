@@ -13,6 +13,8 @@ const CD_XP_RATES = preload("res://scripts/data/campaign_data.gd").XP_RATES    #
 const UprightArt = preload("res://scripts/ui/upright_art.gd")
 const Enemy = preload("res://scripts/enemies/enemy.gd")
 const Tutorial = preload("res://scripts/ui/tutorial.gd")
+const AllianceData = preload("res://scripts/data/alliance_data.gd")
+const Expedition = preload("res://scripts/expedition/expedition.gd")
 
 var main: Main
 
@@ -47,6 +49,8 @@ func _open_start_screen() -> void:
 	Campaign.screen = ""
 	if where.begins_with("battle:"):
 		_on_mode_chosen(where)   # a Battle Modes scenario played again
+	elif where == "expedition":
+		open_expedition()   # back to the road between an Expedition's battles
 	elif where == "map":
 		open_world_map()
 	elif where == "battle" and not Campaign.mission().is_empty():
@@ -80,6 +84,15 @@ func _on_mode_chosen(key: String) -> void:
 			Campaign.use_slot(int(key.get_slice(":", 3)))
 		Campaign.new_campaign(key.get_slice(":", 2))
 		play_prologue()
+	elif key == "expedition:continue":
+		open_expedition()
+	elif key == "expedition:abandon":
+		Expedition.abandon()
+		main.hud._show_cards("expedition")
+	elif key.begins_with("expedition:new:"):
+		# A new Expedition: "expedition:new:<company>:<difficulty>".
+		Expedition.start(key.get_slice(":", 3), key.get_slice(":", 2))
+		open_expedition()
 	elif key.begins_with("battle:"):
 		# A Battle Modes scenario: "battle:<scenario>:<difficulty>".
 		# (The difficulty is the last part: a campaign battle's id has a colon of its own,
@@ -103,6 +116,25 @@ func open_world_map() -> void:
 		main.modes._restart())
 	m.sound.connect(func(n): main.effects.sfx(n))
 	m.prologue.connect(play_prologue)
+
+
+## The Expedition's road (between its battles, and its summary at the end).
+func open_expedition() -> void:
+	var trip = Expedition.load_run()
+	if trip == null:
+		main.hud.show_mode_select()
+		return
+	_lock_portrait(true)
+	main.hud.hide_mode_select()
+	var v = main.hud.show_expedition(trip)
+	v.battle.connect(func(id: String):
+		main.hud.hide_world_map()
+		main.battle_id = "exp:" + id
+		main.setup.choose_mode(trip.run["difficulty"]))
+	v.menu.connect(func():
+		Campaign.screen = ""
+		main.modes._restart())
+	v.sound.connect(func(n): main.effects.sfx(n))
 
 
 ## The prologue cutscene (a new campaign, or replayed from the Ledger), then the map.
@@ -178,10 +210,23 @@ func _begin_mission() -> void:
 		_lend_unit(a)
 	if main.campaign:
 		_send_help()
+		_operations_done()
 	var intro: String = main.mission.get("intro", "")
 	if intro != "" and not Campaign.seen.has(intro):
 		Campaign.mark_seen(intro)
 		main.hud.play_story(Campaign.story_lines(intro))
+
+
+## What the operations won for this battle bring (alliance_data.with_operations already
+## took the foes away and added the gold): their scouts' reports, and a word to say so.
+func _operations_done() -> void:
+	var done: Array = main.mission.get("ops_done", [])
+	if done.is_empty():
+		return
+	var more: int = main.mission.get("op_intel", 0)
+	if more > 0 and main.intel != null:
+		main.intel.bonus_sources["operations"] = more
+	main.hud.show_message("Operations won: " + "; ".join(done.map(func(op): return str(AllianceData.OPERATIONS[op]["gives"]))))
 
 
 ## A unit on loan for this battle ({"kind", "at"} as drawn up): free, and worth nothing sold.
@@ -253,12 +298,14 @@ func _mission_wave(n: int) -> Array:
 			pool.append_array(main.mission["pool"][w])
 	var c: Array = main.mission.get("count", [6, 2])
 	var list := []
-	for i in c[0] + c[1] * n:
-		list.append(pool.pick_random())
+	# "thin" {wave: share}: a wave with only that share of its usual numbers (a miniboss's
+	# wave: the boss is the battle there, not the crowd round it).
+	for i in roundi((c[0] + c[1] * n) * float(main.mission.get("thin", {}).get(n, 1.0))):
+		list.append(main.waves.pick(pool))
 	for k in main.mission.get("extra", {}).get(n, []):
-		list.insert(randi_range(list.size() / 2, list.size()), k)
+		list.insert(main.waves.rand_range(list.size() / 2, list.size()), k)
 	for sq in main.mission.get("squads", {}).get(n, []):
-		var at := randi_range(list.size() / 3, list.size())
+		var at := main.waves.rand_range(list.size() / 3, list.size())
 		var kinds: Array = Data.SQUADS[sq]["kinds"]
 		for j in kinds.size():
 			list.insert(at + j, kinds[j])
@@ -270,7 +317,7 @@ func _mission_wave(n: int) -> Array:
 				list.append("warlord")
 		elif n >= 12 and n % 2 == 0:
 			for i in 1 + (n - 12) / 10:
-				list.insert(randi_range(list.size() / 3, list.size()), "wyvern")
+				list.insert(main.waves.rand_range(list.size() / 3, list.size()), "wyvern")
 	return list
 
 
@@ -307,7 +354,16 @@ func _mission_flags() -> Array:
 
 ## Whether unlock key `key` (a unit kind, "ability:x", "path:n", "repair") can be used
 ## in this game. Only a campaign mission locks anything.
+const EXPANSION_KINDS := ["beacon", "gateway"]
+
+
 func allowed(key: String) -> bool:
+	if main.rules != null and not main.rules.allows(key):
+		return false   # (the battle's own rules: a Last Stand hires no one)
+	if main.challenge != null and not main.challenge.allows(key):
+		return false   # (a challenge's restrictions)
+	if not main.campaign and EXPANSION_KINDS.has(key):
+		return main.expansion_open
 	return not main.campaign or Campaign.allows(key, main.mission.get("lend", []) + help_lend)
 
 
@@ -336,6 +392,12 @@ func earn_xp(kind: String, amount: float, what := "damage") -> void:
 
 ## Why `key` is locked ("" if it isn't).
 func lock_note(key: String) -> String:
+	if main.rules != null and not main.rules.allows(key):
+		return main.rules.lock_reason(key)
+	if main.challenge != null and main.challenge.reason(key) != "":
+		return main.challenge.reason(key)
+	if not main.campaign and EXPANSION_KINDS.has(key):
+		return "" if allowed(key) else "Campaign only, for now"
 	return "" if allowed(key) else Campaign.lock_reason(key, main.mission.get("lend", []) + help_lend)
 
 

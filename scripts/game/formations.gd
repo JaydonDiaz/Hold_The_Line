@@ -70,6 +70,7 @@ func make_formation(units: Array, layout: String) -> Object:
 		r = float(best.RADIUS)
 		f.facing = _mover_heading(best, Vector2.UP)
 	f.lay_out(layout, units, r)
+	f.moved_t = 0.0
 	formations.append(f)
 	_place_formation(f, true)
 	main.effects.spawn_text(mid + Vector2(0, -50), Formation.NAMES[layout], Color(0.7, 0.95, 1.0))
@@ -78,6 +79,9 @@ func make_formation(units: Array, layout: String) -> Object:
 
 
 func leave_formation(units: Array) -> void:
+	for w in units:
+		if is_instance_valid(w):
+			w.form_bonus = {}
 	for f in formations:
 		for w in units:
 			f.slots.erase(w)
@@ -124,6 +128,7 @@ func _free_spot_for(p: Vector2, taken: Array, f) -> Vector2:
 
 func move_formation(f, p: Vector2) -> void:
 	f.follow = null
+	f.moved_t = 0.0
 	for w in f.members():
 		w.anchor = null
 	f.anchor = main.hiring._clamp_post(p)
@@ -182,6 +187,7 @@ func _formations_step(delta: float) -> void:
 		if f.members().is_empty():
 			formations.erase(f)
 			continue
+		_hold_step(f, 0.25)
 		if f.follow != null:
 			if not is_instance_valid(f.follow) or f.follow.is_queued_for_deletion():
 				f.follow = null
@@ -195,6 +201,54 @@ func _formations_step(delta: float) -> void:
 				var off: Vector2 = f.world(f.slot_of(w)) - f.anchor
 				if off.distance_to(w.anchor_off) > Formation.POST_MOVE:
 					w.anchor_off = off
+
+
+## Whether formation f is held (its bonus on): enough of its members in their places, with
+## the make-up it needs, for a moment; it breaks when too many are out of place (scattered
+## by a move, fallen, thrown back by a blow, sent off by hand). Members in place get its
+## bonus; the rest don't. Told on the field when it forms and when it breaks.
+func _hold_step(f, dt: float) -> void:
+	f.moved_t += dt
+	var ms: Array = f.members()
+	var marching := ms.any(func(w): return w.ordered)
+	var centre: Vector2 = f.anchor
+	if marching:
+		# On the march: in shape round where they all are now, not where they're going.
+		centre = Vector2.ZERO
+		for w in ms:
+			centre += w.position + (-f.right() * f.slot_of(w).x + f.facing * f.slot_of(w).y)
+		centre /= ms.size()
+	var placed := ms.filter(func(w): return f.in_place(w, marching, centre))
+	var share := float(placed.size()) / maxf(ms.size(), 1.0)
+	var lacking: String = f.lacks() if not f.travel else "travelling"
+	if lacking == "" and share >= Formation.HOLD_IN:
+		f.held_t += dt * main.beacons.reform_k(ms)   # (Rallying Flame: re-formed sooner)
+	elif share < Formation.BREAK_BELOW or lacking != "":
+		f.held_t = 0.0
+	var was: bool = f.held
+	f.held = f.held_t >= Formation.HOLD_FOR or (was and share >= Formation.BREAK_BELOW and lacking == "")
+	if f.held and not was:
+		f.was_held = true
+		main.effects.spawn_text(_middle(ms) + Vector2(0, -56), Formation.NAMES.get(f.layout, "Formation") + " holds", Color(0.7, 0.95, 1.0))
+		main.events.emit("formation_formed", {"formation": f})
+	elif was and not f.held:
+		main.effects.spawn_text(_middle(ms) + Vector2(0, -56), "Formation broken!", Color(1.0, 0.6, 0.45))
+		main.events.emit("formation_broken", {"formation": f, "at": _middle(ms)})
+	f.held_for = f.held_for + dt if f.held and main.wave_active else 0.0
+	if f.held_for >= 60.0 and not f.told_long:
+		f.told_long = true
+		main.events.emit("formation_long", {"formation": f})
+	for w in ms:
+		w.form_bonus = f.bonus_for(w) if f.held and placed.has(w) else {}
+		w.form_facing = f.facing
+		w.form_layout = f.layout
+
+
+func _middle(ms: Array) -> Vector2:
+	var c := Vector2.ZERO
+	for w in ms:
+		c += w.position
+	return c / maxf(ms.size(), 1.0)
 
 
 ## A troop back from a record (a new room, a loaded save) takes up its slot in its
@@ -219,6 +273,17 @@ func join_formation(w, d: Dictionary) -> void:
 	f.slots[w] = off
 
 
+## The slot a formation for `units` is saved in: its control group's own ("group3") when
+## they're exactly that group, else the one shared slot ("1").
+func slot_for(units: Array) -> String:
+	if units.is_empty():
+		return "1"
+	var n: int = units[0].control_group
+	if n > 0 and units.all(func(w): return w.control_group == n) and main.groups.control_group(n).size() == units.size():
+		return "group%d" % n
+	return "1"
+
+
 ## Saves the formation `units` are in under `name` (as a custom layout).
 func save_formation(units: Array, name := "1") -> bool:
 	var fs := _formations_of(units)
@@ -238,9 +303,9 @@ func load_formation(units: Array, name := "1") -> Object:
 		return null
 	var cf := ConfigFile.new()
 	cf.load(formations_path)
-	var d = cf.get_value("formations", name, null)
-	if d == null:
+	if not cf.has_section_key("formations", name):
 		return null
+	var d = cf.get_value("formations", name)
 	units = units.filter(func(w): return is_instance_valid(w) and not w.is_emplacement() and not w.wall_guard and not w.summoned and w.clone_of == null)
 	leave_formation(units)
 	var f = Formation.new()
@@ -335,7 +400,7 @@ func sell_selected() -> void:
 ## wrecked emplacements (worth nothing: they're rebuilt, not sold), as with selling one.
 func sellable(units: Array) -> Array:
 	return units.filter(func(w): return (is_instance_valid(w) and not w.is_queued_for_deletion()
-			and not w.summoned and w.clone_of == null and w.down_timer <= 0.0 and not w.broken))
+			and not w.summoned and w.clone_of == null and w.down_timer <= 0.0 and not w.broken and w.champion == ""))
 
 
 func sell_total(units: Array) -> int:
@@ -380,6 +445,8 @@ func switch_tab(tab: String) -> void:
 
 func _cancel() -> void:
 	main.powers.aiming = ""
+	main.orders.pick_mode = ""
+	main.orders.pick_units = []
 	main.ward_pick = []
 	main.area_pick = []
 	main.area_start = null
@@ -396,8 +463,8 @@ func _warrior_at(p: Vector2, reach := Warrior.RADIUS + 6.0) -> Warrior:
 	var best: Warrior = null
 	var best_d := reach
 	for w in main.battlefield.get_warriors():
-		if w.summoned or w.garrison != null:
-			continue   # skeletons can't be picked up, moved or sold; a Tower's crew is picked through its tower
+		if w.summoned or w.garrison != null or w.independent:
+			continue   # skeletons can't be picked up, moved or sold; a Tower's crew is picked through its tower; a town's own defenders aren't yours
 		var d: float = w.position.distance_to(p)
 		if d < best_d:
 			best_d = d

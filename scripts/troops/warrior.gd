@@ -3,6 +3,7 @@ extends Node2D
 ## priority), attacks it, and walks back to its post when the field is clear.
 ## Upgrades come from four paths (see data.gd): any six upgrades, in any mix of paths.
 
+const Modifiers = preload("res://scripts/game/modifiers.gd")
 const Data = preload("res://scripts/data/data.gd")
 const Projectile = preload("res://scripts/troops/projectile.gd")
 const Trap = preload("res://scripts/troops/trap.gd")
@@ -92,6 +93,9 @@ const TRAP_LEFT_BEHIND := 260.0 # ...at its limit, the oldest is taken up only i
 const BARRAGE_GAP := 0.07   # seconds between Evasive Barrage arrows
 const FROZEN_SPEAR := 0.25  # Glacial Spear: this much harder on a foe frozen solid (times its cc_mult: a boss, less)
 const WARD_BURST := 55.0
+## The most all the damage cuts around a troop can add up to (statue, halo, Aegis wall,
+## Beacon, Gateway, a Call to Arms or a synergy's guard): half of each blow still lands.
+const DEFENSE_CAP := 0.5
 const ANGEL_COOLDOWN := 60.0  # Guardian Angel: once saved, a troop can't be again for this long    # Intercession: how far a broken ward's burst reaches
 const BACKSTEP := 34.0       # Spearhead: how far he steps back to charge the same foe again (px)...
 const BACKSTEP_TIME := 0.22  # ...and how long that takes
@@ -104,11 +108,11 @@ const ARCHER_STOW := 0.7  # ...and put it back only once she moves off (seconds)
 const TWIRL_LOOP := 3.6   # Assassin idle: both daggers spun, a hold, the right one flipped and caught, the left spun back (seconds)
 const DRILL_LOOP := 6.5   # Pikeman idle: at ease, then a drill (pike lowered, two thrusts, raised) every this many seconds
 const DRILL_AT := 2.5     # ...starting this far into each loop
-const PRIORITIES := ["closest", "first", "strongest", "valuable"]
+const PRIORITIES := ["closest", "first", "strongest", "valuable", "intercept", "fallen"]
 const VALUE := {"warmage": 5.0, "boltflinger": 5.0, "drummer": 4.0, "gravebinder": 4.0, "skeleton_archer": 3.0, "sapper": 2.0, "shieldbearer": 1.0, "wolf": 0.5}   # (on offer; "weakest" still works for anything set to it)
 const PRIORITY_NAMES := {
 	"closest": "Closest", "first": "First", "strongest": "Strongest", "weakest": "Weakest", "objective": "Objective", "valuable": "High-value",
-	"side": "Side Objectives",
+	"side": "Side Objectives", "intercept": "Intercept", "fallen": "Defend fallen", "protect": "Protect",
 	"revive": "Heal", "heal": "Heal the hurt", "stay": "Stay with", "danger": "In danger",
 }
 # A Healer's own priorities: who it looks after first. "revive": the downed first (they're
@@ -118,6 +122,9 @@ const PRIORITY_NAMES := {
 # wherever they are on the field, then the downed, then the hurt. Where there are
 # villagers on the field, they're among the hurt it heals.
 const HEAL_PRIORITIES := ["revive", "stay"]   # on offer: Heal (the downed first, then the hurt) or Stay with; the others still work
+const SUNDER_HEAL := 0.5      # Oathbreaker: the share of healing a sundered troop still takes
+const SUNDER_GRACE := 4.0
+const BLIGHT_TURN := 0.5      # the Mourning Hand's blight: this share of any healing hurts instead     # ...and how long after a sundering ends before it can be again
 const WARD_GAP := Vector2(0, 34)   # where a Healer keeps itself from its ward (just behind it)
 # In a battle with something to protect (rules.guards()), one more: "objective", the enemy
 # nearest to getting at it. New troops start on it there.
@@ -143,6 +150,8 @@ const MIN_AREA := 24.0         # a drawn area smaller than this (each way) is ta
 # orders: never, once their own enemy's dealt with, or at once, leaving their area and
 # their target priority for it (then back to their post).
 const DANGER_HP := 0.35
+const INTERCEPT_REACH := 170.0   # Intercept: foes this near its post are the ones it goes for first
+const FALLEN_REACH := 150.0      # Defend the Fallen: foes this near a downed ally
 const DANGER_HIT := 2.5
 const RECOVER_HP := 0.65     # falling back: back in the fight once mended to this
 const SAFE_GAP := 130.0      # ...or once no enemy has come this close for SAFE_TIME
@@ -168,7 +177,29 @@ var tiers := [0, 0, 0, 0]
 var wall_guard := false      # posted on the castle wall by a castle upgrade: stands at its post, out of reach
 var last_path := -1   # the path upgraded most recently (its look wins a tie)
 var summoned := false # a skeleton raised by Necromancy: can't be sold, crumbles at the end of the wave
+var called_left := 0.0   # a faction reinforcement (game/alliance.gd): seconds before it leaves the field (no record, no grave)
+var independent := false   # fights on its own (a besieged town's defenders, until it's relieved): can't be picked or ordered
+var champion := ""       # a champion (alliance_data CHAMPIONS): carried back to the castle when downed, never lost
 var summoner = null   # the Mage (or Mage Tower) that raised it, or the Martial Artist a copy came from
+var soldier = null    # this troop's identity and service record (troops/soldier.gd; game/service.gd)
+var mods := {}        # stat modifiers from outside the upgrades: veterancy, later elites and relics (game/modifiers.gd)
+var down_mult := 1.0  # ...how much longer than usual it lasts downed (an Elite's grit)
+var legend := {}      # its Legendary passive, at that rank (veterancy_data.gd LEGENDS), else {}
+var legend_cd := 0.0      # ...its cooldown
+var legend_buff_t := 0.0  # Perfect Form, Rousing Encore: fighting harder for this long...
+var legend_buff_k := 1.0  # ...by this much
+var laststand_t := 0.0    # Last Stand: half damage for this long
+var legend_mult := 1.0    # while an attack goes out: a Legendary's charged strike, for _power
+var legend_splash := 1.0  # ...and its wider splash
+var synergy := {}         # its crosspath synergy (two paths at Tier III), else {} (data/synergy_data.gd, game/interactions.gd)
+var ext := {}             # a Beacon's or Gateway's own upgrade effects, gathered (game/interactions.gd ext_of)
+var syn_boost := {}       # a synergy's lift for a while: stat ("damage", "rate", "speed", "guard", "crit", "repair") -> [mult, seconds]
+var syn_next := {}        # a synergy's charged next blow: mult, time (to use it in), stun
+var syn_ext := 0.0        # Endless Fury: seconds its aura has been kept going (this flare)
+var react_ext := 0.0      # Steady Discipline: seconds healing has kept its aura going (this flare)
+var form_bonus := {}      # its formation's bonus while the formation's held and it's in place (formation.gd BONUSES)
+var form_facing := Vector2.UP   # ...the way that formation faces (what's "in front")
+var form_layout := ""           # ...and which it is (the battle report's tally)
 var clone_of = null   # Mirror Self: the real Martial Artist this copy is part of (null for the real one)
 var multiform := {}   # Mirror Self: copies, power, hp, cooldown
 var multiform_timer := 0.0
@@ -292,6 +323,16 @@ var priority := "closest"
 var move_mode := "free"        # Orders: see MOVE_MODES
 var guard_area := Rect2()      # Guard Area: where it fights, on the field (empty: none drawn yet; see zone_rect)
 var danger_mode := "fight"     # Orders: in danger, it fights on or falls back (DANGER_MODES)
+var retreat_at := DANGER_HP    # Orders, Self-Preservation: falling back, it goes below this share of its health (and is under attack)
+var reserve := false           # Orders, Hold in Reserve: stays at its post and starts no fight until it's sent in
+var return_post := false       # Orders, Return to Post: its target down, it walks back to its post before picking another
+var returning := false         # ...on its way back now
+var flank := false             # Orders, Flank: a fighter goes round to its foe's side or back before closing in
+var focus = null               # Orders, Focus Fire: the enemy to go for first while it's in reach of its orders
+var protect = null             # Orders, Protect: the ally it keeps by and guards (target priority "protect")
+var control_group := 0        # the control group (1-9) it's in, or 0
+var upgrade_log: Array = []   # the paths its upgrades were bought on, in order (upgrade presets)
+var fallback_post := Vector2.INF   # Orders, Fall Back: where it goes when told to (INF: behind its post)
 var call_help := true          # Orders: in danger, it calls for help
 var answer := "ignore"         # how it answers others' calls for help (ANSWERS); no longer on the orders panel, so troops keep their line (answering by default pulled them off it)
 var danger_t := 0.0            # seconds since it was last hit, counting down from DANGER_HIT
@@ -474,6 +515,9 @@ var mortar := false          # Cannoneer Mortar: shells clear walls
 var buff := {"damage": 0.0, "rate": 0.0, "defense": 0.0, "speed": 0.0, "regen": 0.0, "recover": 0.0}
 var hex := {}            # buffs taken off it for a while (the Ogre King's dirge): key -> share
 var hex_left := 0.0
+var sunder_left := 0.0   # Oathbreaker: > 0, sundered (others' buffs off it, its ward muted, healing halved)
+var blight_t := 0.0      # > 0: standing in the Mourning Hand's blight (healing on it turns to harm)
+var sunder_grace := 0.0  # ...and after, a while it can't be sundered again (never kept down for good)
 var buff_timer := 0.0
 # Regeneration received from a Healer.
 var regen_rate := 0.0
@@ -520,6 +564,7 @@ var facing := Vector2.UP
 var flip := 1.0
 var turn := 1.0           # the facing it's drawn with: swings over to flip in a quick turn, never snaps
 var turn_hold := 0.0
+var in_transit := false   # crossing a Runic Gateway (game/gateways.gd): out of the fight till it steps out
 var held := false         # being carried by the player's click-and-drag (main sets it)
 var lift := 0.0           # 0-1: how far off the ground it's been lifted
 var sway := 0.0           # carried: the dangling tilt, swinging behind the drag like a pendulum
@@ -596,6 +641,11 @@ func setup(k: String, d: Dictionary, m, post_pos: Vector2) -> void:
 	# so an army hired together doesn't all re-pick in the same frame.
 	retarget_timer = randf() * 0.3
 	buff_timer = randf() * 0.25
+
+
+func _ready() -> void:
+	if main != null and soldier == null:
+		main.service.soldier_of(self)   # a soldier from the day they join (none for summons, copies, wall guards)
 
 
 func _apply_upgrades() -> void:
@@ -804,6 +854,9 @@ func _apply_upgrades() -> void:
 			blast["cooldown"] = float(blast["cooldown"]) * garrison.crew_rate
 	if crew_in != null and is_instance_valid(crew_in):
 		crew_in.call_deferred("_apply_upgrades")   # (a Tower's upgrades reach its crew)
+	if main != null:
+		main.interactions.refresh(self)   # its synergy, if two paths are at Tier III
+	Modifiers.apply(self)   # veterancy (and later elites, relics): after the upgrades, in one place
 	# Extra combo hits turn into extra blasts per volley once ki blasts are learned.
 	# (Only when Spirit's his main path: a brawler with Spirit on the side keeps his punches.)
 	blast_count = 0
@@ -912,14 +965,33 @@ func sprite_name() -> String:
 
 ## The unit kind this unit's deeds train (campaign XP): its own, its summoner's for a
 ## raised skeleton, the real one's for a Mirror Self copy; none for the castle's wall guards.
+## Brought by the allies for this battle (a reinforcement or a champion): no service record,
+## no grave, never carried to another field, never lost for good.
+func from_allies() -> bool:
+	return called_left > 0.0 or champion != ""
+
+
 func xp_kind() -> String:
-	if wall_guard:
+	if wall_guard or from_allies():
 		return ""
 	if clone_of != null:
 		return clone_of.kind if is_instance_valid(clone_of) else ""
 	if summoned:
 		return summoner.xp_kind() if is_instance_valid(summoner) else ""
 	return kind
+
+
+## The soldier whose deeds these are (veterancy, service records): this troop, its
+## summoner for a raised skeleton, the real one for a Mirror Self copy; null for the
+## castle's wall guards and anything not a soldier.
+func credit_unit():
+	if wall_guard or from_allies():
+		return null
+	if clone_of != null:
+		return clone_of if is_instance_valid(clone_of) else null
+	if summoned:
+		return summoner.credit_unit() if is_instance_valid(summoner) else null
+	return self
 
 
 ## A Martial Artist whose Spirit path is his main one (no other trained further): he fights
@@ -983,7 +1055,7 @@ func sheltered() -> bool:
 
 ## Support emplacements (gold mine, medic bay, statue) never attack anything.
 func is_support() -> bool:
-	return data["attack"] in ["mine", "pulse", "aura", "perch", "rune"]
+	return data["attack"] in ["mine", "pulse", "aura", "perch", "rune", "beacon", "gate"]
 
 
 ## Towers fire from high up, mortar shells and flasks arc over, so they clear walls;
@@ -1004,8 +1076,32 @@ func uses_targeting() -> bool:
 
 
 func _power() -> float:
-	var weather: float = 1.0 if main.gust <= 0.0 else main.hazards.power_factor(kind)   # Frost Witches in a blizzard
-	return (surge["damage"] if surge_left > 0.0 else 1.0) * _form("damage") * (1.0 + buff["damage"]) * _body_share() * weather
+	var weather: float = 1.0 if main.gust <= 0.0 or main.beacons.dawn_at(position) else main.hazards.power_factor(kind)   # Frost Witches in a blizzard (not in the Light of the Dawn)
+	return (surge["damage"] if surge_left > 0.0 else 1.0) * _form("damage") * (1.0 + buff["damage"]) * _body_share() * weather * legend_mult \
+			* (1.0 + float(form_bonus.get("damage", 0.0))) * syn_k("damage") * (main.terrain.power_k(self) if main.terrain.visible else 1.0)
+
+
+## A synergy's lift on `stat` just now (1 if none).
+func syn_k(stat: String) -> float:
+	if syn_boost.is_empty() or not syn_boost.has(stat):
+		return 1.0
+	return float(syn_boost[stat][0])
+
+
+## A held formation's cover against the blow landing now: from in front, the side or back,
+## or an area attack (see formation.gd BONUSES). The share of it that gets through.
+func _formation_cut() -> float:
+	var cut: float = float(form_bonus.get("all_cut", 0.0))
+	var src := Vector2.INF
+	if main.hit_from != Vector2.INF:
+		src = main.hit_from
+	elif main.hurt_by != null and is_instance_valid(main.hurt_by):
+		src = main.hurt_by.position
+	if src != Vector2.INF and src.distance_to(position) > 0.5:
+		cut += float(form_bonus.get("front_cut", 0.0)) if position.direction_to(src).dot(form_facing) >= 0.5 else float(form_bonus.get("flank_cut", 0.0))
+	if main.hit_area:
+		cut += float(form_bonus.get("area_cut", 0.0))
+	return clampf(1.0 - cut, 0.5, 1.4)
 
 
 ## Mirror Self: the share of the Martial Artist's power each of his bodies has right
@@ -1045,8 +1141,8 @@ func _clones() -> Array:
 
 
 func _rate() -> float:
-	var weather: float = 1.0 if is_melee() or main.gust <= 0.0 else main.hazards.rate_factor(kind)   # a blizzard slows ranged fire
-	return (surge["rate"] if surge_left > 0.0 else 1.0) * _form("rate") * (1.0 + buff["rate"]) * (1.0 - (1.0 - _goo_factor()) * 0.5) * weather
+	var weather: float = 1.0 if is_melee() or main.gust <= 0.0 or main.beacons.dawn_at(position) else main.hazards.rate_factor(kind)   # a blizzard slows ranged fire (not in the Light of the Dawn)
+	return (surge["rate"] if surge_left > 0.0 else 1.0) * _form("rate") * (1.0 + buff["rate"]) * (1.0 - (1.0 - _goo_factor()) * 0.5) * weather / syn_k("rate")
 
 
 ## Martial Artist Discipline path: what Iron Will, the crimson aura and the golden form
@@ -1087,6 +1183,8 @@ func _update_buffs() -> void:
 		if w == self or w.aura.is_empty() or not w.is_active() or w.build_left > 0.0:
 			continue
 		if w.covers(self):
+			if w.kind == "bard" and target != null and main.wave_active and not summoned and clone_of == null and not is_emplacement():
+				main.service.on_support(w, 0.25)   # (a song that's lifting someone in a fight)
 			var from: Dictionary = best.get_or_add(w.kind, {})
 			for key in w.aura:
 				from[key] = maxf(from.get(key, 0.0), w.aura[key])
@@ -1096,6 +1194,10 @@ func _update_buffs() -> void:
 	# The castle's Rally Horn.
 	for key in ["damage", "rate", "speed"]:
 		buff[key] += main.powers.rally(key)
+	# A champion's aura and ability (game/alliance.gd).
+	if main.campaign:
+		for key in ["damage", "rate", "defense", "speed"]:
+			buff[key] += main.alliance.champion_buff(self, key)
 	# A Mage near an Arcane Obelisk hits harder (the best one near it counts).
 	if kind == "mage":
 		var arcane := 0.0
@@ -1118,10 +1220,24 @@ func _update_buffs() -> void:
 	for b in main.paths.walls:
 		field = maxf(field, b.aegis_at(position))
 	buff["defense"] += field
+	buff["defense"] = minf(buff["defense"], DEFENSE_CAP)   # (they add up, but only so far)
+	# Sundered (an Oathbreaker's rite): what others lend it is cut off for a while.
+	if sunder_left > 0.0:
+		for key in buff:
+			buff[key] = minf(buff[key], 0.0)
+	# Perfect Form, Rousing Encore (Legendary passives): fighting harder for a moment.
+	if legend_buff_t > 0.0:
+		buff["damage"] += legend_buff_k - 1.0
 	# Hexed (the Ogre King's dirge): weaker, slower for a while.
 	if hex_left > 0.0:
 		for key in hex:
 			buff[key] -= float(hex[key])
+
+
+## The share of a blow that gets past its auras and guards (after armour): never under
+## 1 - DEFENSE_CAP, however many cuts stack.
+func cut_taken() -> float:
+	return maxf((1.0 - buff["defense"]) * syn_k("guard"), 1.0 - DEFENSE_CAP)
 
 
 ## Weakened for `secs` seconds: `what` (buff key -> share) off its buffs.
@@ -1131,13 +1247,38 @@ func hex_for(what: Dictionary, secs: float) -> void:
 	buff_timer = 0.0
 
 
+## Sundered by an Oathbreaker for `secs` seconds: others' buffs off it, its ward muted (kept,
+## not broken), healing on it halved. Not again while it is, nor for SUNDER_GRACE after.
+## Returns whether it took.
+func sunder_for(secs: float) -> bool:
+	if not is_active() or not sunder_open():
+		return false
+	sunder_left = secs
+	buff_timer = 0.0
+	return true
+
+
+func sunder_open() -> bool:
+	return sunder_left <= 0.0 and sunder_grace <= 0.0
+
+
+## Something an Oathbreaker would cut: lent strength or guard, a ward, or a heal over time.
+func upheld() -> bool:
+	if shield_hp > 0.0 or regen_left > 0.0:
+		return true
+	for key in buff:
+		if buff[key] > 0.001:
+			return true
+	return false
+
+
 ## An empty Tower (nobody up it): nothing for the enemy to go after, so it doesn't.
 func unmanned_tower() -> bool:
 	return kind == "tower" and not (crew_in != null and is_instance_valid(crew_in) and crew_in.garrison == self)
 
 
 func is_active() -> bool:
-	return down_timer <= 0.0 and not broken and not is_queued_for_deletion()
+	return down_timer <= 0.0 and not broken and not in_transit and not is_queued_for_deletion()
 
 
 ## Something a Healer can keep with (as an anchor): there to follow while it's on the
@@ -1293,6 +1434,8 @@ func _keep_wards() -> void:
 
 ## "ok", "max" (this path is at tier 4) or "full" (all six upgrades are used).
 func path_state(p: int) -> String:
+	if from_allies():
+		return "none"   # (a champion has their own ability; reinforcements come trained as they are)
 	if p >= data["paths"].size() or (data["paths"][p]["tiers"] as Array).is_empty():
 		return "none"   # (a raised Skeleton has no upgrades)
 	if tiers[p] >= MAX_TIER:
@@ -1318,6 +1461,7 @@ func tier_cost(p: int, t: int) -> int:
 
 
 func upgrade(p: int) -> void:
+	upgrade_log.append(p)
 	spent += upgrade_cost(p)
 	var ratio := hp / max_hp
 	tiers[p] += 1
@@ -1330,7 +1474,8 @@ func sell_value() -> int:
 	if broken:
 		return 0   # (rubble's worth nothing: rebuild it, or leave it)
 	var step: int = main.price_step
-	return int(spent * 0.6) if step <= 1 else roundi(spent * 0.6 / step) * step
+	var back: float = 0.6 * main.relics.mult("sell")   # (the Coin of the Free Cities)
+	return int(spent * back) if step <= 1 else roundi(spent * back / step) * step
 
 
 func stats_text() -> String:
@@ -1524,6 +1669,10 @@ func _extra_stats() -> String:
 		s += "   Mirror Self copy: fades when it falls or the wave ends"
 	elif summoned:
 		s += "   Raised by Necromancy: crumbles when the wave ends"
+	if called_left > 0.0:
+		s += "   Reinforcement: leaves in %ds or when the wave ends (no losses counted)" % ceili(called_left)
+	if champion != "":
+		s += "   " + main.alliance.champion_text(champion)
 	if not multiform.is_empty():
 		var bodies := 1 + _clones().size()
 		s += "   Mirror Self: %d bod%s, %d%% power each" % [bodies, "y" if bodies == 1 else "ies", roundi(_body_share() * 100)]
@@ -1580,6 +1729,8 @@ func _extra_stats() -> String:
 				(", reflects %d%%" % roundi(float(ward["reflect"]) * 100)) if float(ward["reflect"]) > 0.0 else "", ", Guardian Angel" if ward["angel"] else ""]
 	if shield_hp > 0.0:
 		s += "   Warded: %.0f" % shield_hp
+	if sunder_left > 0.0:
+		s += "   Sundered %.0fs (no buffs, ward muted, half healing)" % ceilf(sunder_left)
 	if not magnet.is_empty():
 		s += "   Blasts magnetize"
 	if not echo.is_empty():
@@ -1637,6 +1788,8 @@ func _extra_stats() -> String:
 func take_damage(amount: float) -> void:
 	if not is_active():
 		return
+	if main.terrain.visible:
+		amount *= main.terrain.guard_k(self)   # (on a ledge: less)
 	var heavy: int = main.heavy_key
 	if heavy != 0:
 		Defense.note(self, "hit_brace" if brace_key == heavy else "hit_" + String(def_seen.get(heavy, "unaware")))
@@ -1644,10 +1797,12 @@ func take_damage(amount: float) -> void:
 	# already tried to get clear of and was caught by anyway lands).
 	if evade > 0.0 and not (heavy != 0 and def_seen.get(heavy, "") == "evade") and randf() < evade:
 		main.effects.spawn_text(position + Vector2(0, -40), "Dodge", Color(0.85, 0.95, 1.0))
+		main.service.on_block(self)
 		return
 	if block > 0.0 and randf() < block:
 		main.effects.spawn_text(position + Vector2(0, -40), "Block", Color(0.75, 0.82, 1.0))
 		block_flash = 0.2
+		main.service.on_block(self)
 		return
 	if heavy != 0 and brace_key == heavy:
 		amount *= 1.0 - Defense.BRACE_DAMAGE   # (braced for it)
@@ -1657,9 +1812,13 @@ func take_damage(amount: float) -> void:
 		rest_t = 0.0
 	if kind == "tower":
 		main.missions.earn_xp("tower", minf(hp, amount * (1.0 - armor)), "soak")   # standing up to it shields its crew: it trains like a wall
-	var dmg: float = amount * (1.0 - armor) * (1.0 - buff["defense"])
-	if shield_hp > 0.0:
-		# A Healer's ward: soaks up what gets past armour, then throws some back.
+	var dmg: float = amount * (1.0 - armor) * cut_taken()
+	if not form_bonus.is_empty():
+		var cut := _formation_cut()
+		main.stats.formation_effect(form_layout, dmg * (1.0 - cut))
+		dmg *= cut
+	if shield_hp > 0.0 and sunder_left <= 0.0:
+		# A Healer's ward: soaks up what gets past armour, then throws some back (not while sundered).
 		var soak := minf(shield_hp, dmg)
 		shield_hp -= soak
 		dmg -= soak
@@ -1672,12 +1831,20 @@ func take_damage(amount: float) -> void:
 			_drop_ward(false)
 		elif shield_hp <= 0.0:
 			_drop_ward(true)
+	if not legend.is_empty() and kind == "swordsman":
+		dmg = main.service.last_stand(self, dmg)   # (Legendary: Last Stand)
+	if dmg > 0.0:
+		main.service.on_soak(self, minf(dmg, hp))
 	hp -= dmg
 	hurt = 0.1
 	danger_t = DANGER_HIT
 	if hp <= 0.0 and summoned:
 		_crumble()
 		return
+	if kind == "gateway":
+		main.gateways.struck(self)
+		if hp <= 0.0 and main.gateways.hold(self):
+			return   # (Eternal Gate)
 	if hp <= 0.0 and data.get("emplacement", false):
 		_break()   # (any emplacement: broken, to be rebuilt; never downed like a troop)
 		return
@@ -1685,7 +1852,8 @@ func take_damage(amount: float) -> void:
 		hp = 0.0
 		# Dies after the difficulty's down time unless it's revived first (in the Tutorial
 		# and Freeplay it gets back up then instead).
-		down_timer = main.down_time
+		down_timer = main.down_time * down_mult
+		main.service.on_down(self)
 		dazed = 0.0
 		shove_left = 0.0
 		rez_target = null
@@ -1707,9 +1875,20 @@ func _process(delta: float) -> void:
 		return   # (rubble: nothing to do until it's rebuilt)
 	if main.campaign:
 		main.credit = xp_kind()   # whatever this unit hurts this frame counts toward its training
+	main.credit_by = credit_unit()   # ...and whoever it is, toward their own veterancy (see soldier.gd)
+	if not legend.is_empty() or legend_buff_t > 0.0:
+		legend_cd = maxf(legend_cd - delta, 0.0)
+		laststand_t = maxf(laststand_t - delta, 0.0)
+		if legend_buff_t > 0.0:
+			legend_buff_t -= delta
+			if legend_buff_t <= 0.0:
+				buff_timer = 0.0   # (back to its usual strength at once)
+		main.credit_by = credit_unit()
 	if build_left > 0.0 and down_timer <= 0.0:
 		queue_redraw()   # a construction site: nothing works until the Engineer's done
 		return
+	if in_transit:
+		return   # (crossing a gateway)
 	if summoned and (not main.hiring.fighting() or not is_instance_valid(summoner) or summoner.is_queued_for_deletion()
 			or (clone_of != null and not summoner.is_active())):
 		_crumble()
@@ -1738,10 +1917,12 @@ func _process(delta: float) -> void:
 			rez_held -= delta
 			if main.permadeath:
 				return
-		down_timer -= delta / _recovery_aura() if main.permadeath else delta * _recovery_aura()
+		var rk: float = _recovery_aura() * (main.terrain.recover_k(self) if main.terrain.visible else 1.0)   # (sacred ground)
+		down_timer -= delta / rk if main.permadeath else delta * rk
 		if down_timer <= 0.0:
 			if main.permadeath:
 				main.effects.spawn_text(position + Vector2(0, -24), "Destroyed!" if is_emplacement() else "Fallen!", Color(1, 0.3, 0.3))
+				main.service.on_fell(self)
 				main.battlefield.add_grave(self)
 				if main.selected == self:
 					main.selected = null
@@ -1793,6 +1974,8 @@ func _process(delta: float) -> void:
 	blade_swing = maxf(blade_swing - delta, 0.0)
 	blade_storm_t = maxf(blade_storm_t - delta, 0.0)
 	blade_lance_t = maxf(blade_lance_t - delta, 0.0)
+	if not syn_boost.is_empty() or not syn_next.is_empty():
+		_syn_step(delta)
 	moving = false
 	buff_timer -= delta
 	if buff_timer <= 0.0:
@@ -1803,6 +1986,14 @@ func _process(delta: float) -> void:
 		hex_left -= delta
 		if hex_left <= 0.0:
 			buff_timer = 0.0   # (its strength back at once)
+	blight_t = maxf(blight_t - delta, 0.0)
+	if sunder_left > 0.0:
+		sunder_left -= delta
+		if sunder_left <= 0.0:
+			sunder_grace = SUNDER_GRACE
+			buff_timer = 0.0
+	else:
+		sunder_grace = maxf(sunder_grace - delta, 0.0)
 	if call_help and in_danger() and not summoned:
 		main.orders.call_for_help(self)
 	if _off_the_ice(delta):
@@ -1892,14 +2083,25 @@ func _process(delta: float) -> void:
 	_follow_anchor(delta)
 	if not ordered:
 		_update_answer()
+	# Command priority (docs/expansion_roadmap.md §6): a move order (Disengage, Fall Back),
+	# then on the way back to its post (Return to Post), held in reserve, a call answered,
+	# the focus target, then its own pick by target priority.
 	if ordered:
 		target = null
 		if position.distance_to(post) <= RADIUS:
 			ordered = false
+	elif returning:
+		target = null
+		if position.distance_to(post) <= RADIUS * 1.5 or not _home_reachable():
+			returning = false
+	elif reserve and not is_emplacement():
+		target = null   # (held back: it starts nothing, though it still strikes what comes into its reach)
 	elif answering != null:
 		var t = _answer_target()
 		if t != target:
 			_set_target(t)   # answering a call: its target priority and area wait
+	elif focus != null and is_instance_valid(focus) and not focus.dead and target != focus and _focus_ok():
+		_set_target(focus)
 	elif not _keep_target() or (commit == "reactive" and retarget_timer <= 0.0):
 		_set_target(_find_target())
 		retarget_timer = 0.3
@@ -1942,6 +2144,9 @@ func _process(delta: float) -> void:
 						return
 					var aim := _flank_point(target)
 					_chase_move(aim, gap if aim == target.position else position.distance_to(aim), delta)
+				elif flank and stop == 0.0 and gap > FLANK_NEAR * 0.5:
+					var side := _flank_spot(target)
+					_chase_move(side, position.distance_to(side), delta)   # (Flank: round to its side or back first)
 				else:
 					_chase_move(target.position, gap - stop, delta)
 		elif not _sees(target):
@@ -2041,6 +2246,8 @@ func _continue_combo(delta: float) -> void:
 	# Only the finishing hit can knock back, so the combo isn't cut short.
 	if combo_left == 0 and randf() < knockback_chance:
 		v.apply_knockback(facing * knockback_force)
+	if combo_left == 0 and not synergy.is_empty():
+		main.interactions.fire(self, "finisher", v)
 
 
 func _in_combat() -> bool:
@@ -2108,6 +2315,7 @@ func _continue_volley(delta: float) -> void:
 	p.knockback_force = knockback_force
 	p.speed = 520.0
 	p.credit = xp_kind()
+	p.credit_by = credit_unit()
 	p.style = "ki"
 	p.school = "ki"
 	p.color = KI_COLOR
@@ -2167,6 +2375,7 @@ func _blink_to(e) -> void:
 	main.effects.spawn_burst(position, 22, Color(0.9, 0.95, 1.0))
 	teleport_timer = teleport["cooldown"]
 	route = PackedVector2Array()
+	main.interactions.fire(self, "blink", e)
 
 
 ## Where a Shadow Step toward `e` lands: between the enemy and the goal (the bottom line),
@@ -2304,6 +2513,7 @@ func _flash() -> bool:
 		x.apply_stun(stun["duration"])
 	main.effects.spawn_flash(position, r)
 	main.effects.sfx("flash")
+	main.interactions.fire(self, "flash")
 	return true
 
 
@@ -2314,6 +2524,10 @@ func _gap_to(e) -> float:
 func _is_valid(e) -> bool:
 	if e == null or not is_instance_valid(e) or e.dead or (e.flying and not hits_air()) or (e.gooey and not can_hurt(e)):
 		return false
+	if e.concealed and e.revealed_t <= 0.0:
+		return false   # (hidden: not found yet, see game/detection.gd)
+	if e.under:
+		return false   # (a Burrower under the field)
 	# Nothing reaches into the enemy's spawn area: no one follows them up there or shoots
 	# them there (one poking out of it is fair game).
 	return e.position.y + e.radius >= main.DEPLOY_TOP
@@ -2467,6 +2681,9 @@ func _pick(candidates: Array):
 func _priority_score(e) -> float:
 	if data["attack"] == "bolt" and e.flying:
 		return 1e8 + _priority_score_ground(e)   # (a Ballista goes for what flies first)
+	# Marked (a Revealing Beacon), or Hunted for an Archer: gone for first among those in reach.
+	if e.mark_t > 0.0 or (e.hunt_t > 0.0 and kind == "archer"):
+		return 1e6 + _priority_score_ground(e)
 	return _priority_score_ground(e)
 
 
@@ -2489,7 +2706,45 @@ func _priority_score_ground(e) -> float:
 			return -e.tier * 10000.0 - _gap_to(e) + (1000.0 if e == target else 0.0)
 		"valuable":
 			return _value_score(e)
+		"intercept":
+			# What's about to get past this troop's post (deepest first), then what's after an
+			# objective, then the nearest.
+			var by_post: float = 3000.0 + e.position.y if e.position.distance_to(post) <= INTERCEPT_REACH * main.beacons.respond_k(self) else 0.0
+			return by_post + threat(e) * 10000.0 - _gap_to(e) + (600.0 if e == target else 0.0)
+		"fallen":
+			# Whoever's over a downed ally (while a Healer gets to them), nearest the ally first.
+			var d: float = main.service.nearest_downed(e.position)
+			return (5000.0 - d if d <= FALLEN_REACH * main.beacons.respond_k(self) else 0.0) - _gap_to(e) + (600.0 if e == target else 0.0)
+		"protect":
+			if protect != null and is_instance_valid(protect) and protect.is_active():
+				return -e.position.distance_to(protect.position) * 2.0 - _gap_to(e) + (300.0 if e == target else 0.0)
 	return -_gap_to(e)
+
+
+## Focus Fire: the focus target can be gone after (in reach of its orders, or a shot away).
+func _focus_ok() -> bool:
+	if focus.flying and not hits_air():
+		return false
+	return _engageable(focus, ZONE_SLACK) or (not is_melee() and _in_range(focus))
+
+
+## Flank: a spot at its foe's side (the side nearer this troop), a little behind.
+func _flank_spot(e) -> Vector2:
+	var head: Vector2 = e.facing_dir() if e.has_method("facing_dir") else Vector2.DOWN
+	if head.length() < 0.1:
+		head = Vector2.DOWN
+	var side := head.orthogonal()
+	if side.dot(position - e.position) < 0.0:
+		side = -side
+	var p: Vector2 = e.position + (side * 0.8 - head.normalized() * 0.6).normalized() * (float(e.radius) + RADIUS + 4.0)
+	if not _in_zone(p, 2.0) or (main.paths.has_terrain() and not main.paths.troop_can_stand(p)):
+		return e.position
+	return p
+
+
+## Whether its post can still be walked back to (Return to Post gives up if not).
+func _home_reachable() -> bool:
+	return lost_time < STUCK_LIMIT * 0.5
 
 
 ## High-value (an Assassin's own): the dangerous ones behind the line first (Horde Mages,
@@ -2545,6 +2800,9 @@ static func priorities_for(m) -> Array:
 func copy_orders(w) -> void:
 	priority = w.priority
 	commit = w.commit
+	retreat_at = w.retreat_at
+	flank = w.flank
+	focus = w.focus
 	move_mode = w.move_mode
 	guard_area = w.guard_area
 	danger_mode = w.danger_mode
@@ -2812,7 +3070,28 @@ func _separate() -> void:
 	position = position.clamp(Vector2(RADIUS, main.DEPLOY_TOP + RADIUS), Vector2(main.FIELD_W - RADIUS, main.CASTLE_Y - RADIUS))
 
 
+## An attack on `e`: a Legendary's charged passive goes into it (see service.on_strike).
 func _attack(e) -> void:
+	legend_mult = main.service.on_strike(self, e) if not legend.is_empty() else 1.0
+	if not syn_next.is_empty():
+		legend_mult *= float(syn_next["mult"])   # (a synergy's charged blow: Riposte, Shadow Strike...)
+		if float(syn_next["stun"]) > 0.0 and is_instance_valid(e) and not e.dead:
+			e.apply_stun(float(syn_next["stun"]))
+		syn_next = {}
+	var keep_splash := splash
+	if legend_splash != 1.0:
+		splash *= legend_splash
+	var crit_was := crit_chance
+	if legend_mult > 1.0 and kind == "archer" or syn_boost.has("crit"):
+		crit_chance = 1.0   # (Perfect Shot, Acrobat's Aim: always true)
+	_attack_now(e)
+	legend_mult = 1.0
+	legend_splash = 1.0
+	splash = keep_splash
+	crit_chance = crit_was
+
+
+func _attack_now(e) -> void:
 	swing = 0.15
 	var hit := damage * _power()
 	var crit := randf() < crit_chance
@@ -2833,6 +3112,8 @@ func _attack(e) -> void:
 		e.take_damage(hit)
 		main.effects.sfx("slash" if kind == "swordsman" or kind == "skeleton" or kind == "assassin" else "hit", 0.85 if kind == "skeleton" else (1.3 if kind == "assassin" else 1.0))
 		_hit_spark(e)
+		if not synergy.is_empty():
+			main.interactions.fire(self, "hit", e, {"hit": hit, "crit": crit, "melee": true})
 		if kind == "assassin":
 			rest_t = 0.0
 			_after_assassin_hit(e)
@@ -2863,6 +3144,8 @@ func _attack(e) -> void:
 		targets.append(nxt)
 	for i in targets.size():
 		_shoot(targets[i], i)
+	if not synergy.is_empty() and targets.size() > 1:
+		main.interactions.fire(self, "volley", e, {"count": targets.size()})
 	_shot_sound()
 	if data["attack"] == "shell":
 		main.effects.spawn_burst(_muzzle(), 14.0, Color(1.0, 0.8, 0.45))
@@ -2922,6 +3205,8 @@ func instrument_sound() -> String:
 ## an Engineer rebuild it, upgrades and all (rebuild_cost: the more spent on it, the more).
 ## `quiet`: put back broken (from a record), without the crash and dust.
 func _break(quiet := false) -> void:
+	if not quiet and not broken:
+		main.events.emit("emplacement_wrecked", {"unit": self})
 	broken = true
 	hp = 0.0
 	down_timer = 0.0
@@ -3081,6 +3366,7 @@ func _shoot(e, index: int, share := 1.0):
 	p.freeze_time = freeze_time
 	p.speed = data["projectile_speed"]
 	p.credit = xp_kind()
+	p.credit_by = credit_unit()
 	p.style = data["attack"]
 	p.school = school()
 	p.color = data["color"]
@@ -3122,6 +3408,7 @@ func _shoot(e, index: int, share := 1.0):
 	if not brittle.is_empty():
 		p.brittle = brittle
 		p.shatter = shatter
+	p.shooter = self
 	main.effects.add_projectile(p)
 	return p
 
@@ -3154,6 +3441,7 @@ func _offhand_strike() -> void:
 	main.effects.sfx("slash", 1.15)
 	v.take_damage(damage * dual * _power())
 	_hit_spark(v)
+	main.interactions.fire(self, "offhand", v)
 
 
 # Mage Storm path: lightning that jumps from enemy to enemy.
@@ -3174,10 +3462,13 @@ func _cast_chain() -> bool:
 				nearest = d
 				nxt = e
 		cur = nxt
+	main.interactions.tag = "chain"
 	for e in hit:
 		e.take_damage(chain["damage"] * _power(), true, "magic")
 		if not magnet.is_empty() and not e.dead:
 			e.charge(3.0)   # Thunderhead: lightning-struck foes get dragged in by the next blast
+	main.interactions.tag = ""
+	main.interactions.fire(self, "chain", hit[0], {"struck": hit})
 	main.effects.spawn_bolt(points, Color(0.7, 0.85, 1.0))
 	main.effects.sfx("zap")
 	swing = 0.15
@@ -3209,6 +3500,7 @@ func _cast_lance() -> bool:
 	main.effects.spawn_beam(_muzzle() if kind == "magetower" else position + Vector2(0, -24), best.position, Color(1.0, 0.5, 0.95))
 	main.effects.sfx("lance")
 	best.take_damage(lance["damage"] * _power(), true, "magic")
+	main.interactions.fire(self, "lance", best, {"at": best.position})
 	swing = 0.15
 	return true
 
@@ -3303,6 +3595,8 @@ func _rez_step(downed, delta: float) -> void:
 	if rez_progress >= _revive_time():
 		downed.revived(1.0 if revive.get("full", false) else data["revive_hp"])
 		main.missions.earn_xp(xp_kind(), 1.0, "revive")
+		main.service.on_revive(self, downed)
+		main.interactions.fire(self, "revive", null, {"target": downed, "at": downed.position})
 		main.effects.spawn_beam(position + Vector2(0, -24), downed.position, Color(1, 1, 0.7), 14.0)
 		main.effects.sfx("revive")
 		rez_target = null
@@ -3364,6 +3658,7 @@ func _cast_spell(spell: String, sp: Dictionary, at: Vector2) -> void:
 			var z := Zone.new()
 			z.main = main
 			z.credit = xp_kind()
+			z.credit_by = credit_unit()
 			z.radius = r
 			z.slow = sp["slow"]
 			z.life = sp["duration"]
@@ -3392,6 +3687,7 @@ func _cast_spell(spell: String, sp: Dictionary, at: Vector2) -> void:
 	main.effects.sfx("spell")
 	for i in 3:
 		main.effects.spawn_note(position + Vector2(randf_range(-10, 14), -28), Color(0.6, 1.0, 0.6))
+	main.interactions.fire(self, "spell", null, {"spell": spell, "at": at, "radius": r})
 
 
 ## A Ballista's bolt: loosed at e (and a little apart for a second or third), flying
@@ -3409,6 +3705,7 @@ func _shoot_bolt(e, index: int) -> void:
 	b.damage = damage * _power()
 	b.air_mult = air_mult
 	b.credit = xp_kind()
+	b.credit_by = credit_unit()
 	b.knockback_chance = knockback_chance
 	b.knockback_force = knockback_force
 	b.impale = impale
@@ -3417,6 +3714,7 @@ func _shoot_bolt(e, index: int) -> void:
 	b.burn = burn
 	b.corrode = corrode
 	b.blast_end = blast_end
+	b.shooter = self
 	main.effects.add_projectile(b)
 
 
@@ -3468,6 +3766,7 @@ func _rune_step(delta: float) -> void:
 						next.take_damage(float(r["damage"]) * 0.5 * _power(), true, "magic")
 						struck.append(next)
 						from = next.position
+					main.interactions.fire(self, "rune", e, {"rune": "storm", "struck": struck})
 				main.effects.sfx("zap")
 			"ray_rune":
 				var from := position + Vector2(0, -44)
@@ -3476,14 +3775,17 @@ func _rune_step(delta: float) -> void:
 					var rest := inside.filter(func(e): return e != picked[0])
 					if not rest.is_empty():
 						picked.append(_pick(rest))
+				var burned := []
 				for e in picked:
 					var to: Vector2 = from + from.direction_to(e.position) * (attack_range + 60.0)
 					main.effects.spawn_beam(from, to, RUNE_COLORS[key], 14.0)
 					for x in main.battlefield.enemies_near((from + to) / 2.0, from.distance_to(to) / 2.0 + 30.0):
 						if not x.dead and Geometry2D.get_closest_point_to_segment(x.position, from, to).distance_to(x.position) <= x.radius + 8.0:
 							x.take_damage(float(r["damage"]) * _power(), true, "magic")
+							burned.append(x)
 							if float(r["mark"]) > 0.0:
 								x.apply_corrode(float(r["mark"]), 5.0)
+				main.interactions.fire(self, "rune", picked[0], {"rune": "ray", "struck": burned})
 				main.effects.sfx("beam")
 			"glyph_rune":
 				# Under the thickest knots of enemies in reach (a second one elsewhere).
@@ -3513,6 +3815,7 @@ func _rune_step(delta: float) -> void:
 					g.burst = float(r["burst"]) * _power()
 					g.burn = float(r.get("burn", 0.0)) * _power()
 					g.credit = xp_kind()
+					g.credit_by = credit_unit()
 					main.corpse_layer.add_child(g)
 				if spots.is_empty():
 					rune_t[key] = 0.3
@@ -3538,6 +3841,7 @@ func _rune_step(delta: float) -> void:
 				if movable.is_empty():
 					rune_t[key] = 0.3
 				else:
+					main.interactions.fire(self, "rune", movable[0], {"rune": "rift", "struck": movable.slice(0, int(r["count"]))})
 					main.effects.sfx("spell")
 
 
@@ -3548,7 +3852,7 @@ func _support_update(delta: float) -> void:
 		"perch":
 			# A Tower: its masons mend it while a wave is on.
 			if tower_repair > 0.0 and main.hiring.fighting() and hp < max_hp:
-				_mend(tower_repair * delta)
+				_mend(tower_repair * syn_k("repair") * delta)
 		"rune":
 			_rune_step(delta)
 		"mine":
@@ -3567,6 +3871,7 @@ func _support_update(delta: float) -> void:
 				swing = 0.15
 				main.effects.sfx("gem" if gem else "coin")
 				if gem:
+					main.interactions.fire(self, "gem")
 					main.effects.spawn_text(position + Vector2(0, -44), "Gem! +%dg" % amount, Color(0.55, 0.95, 1.0))
 					main.effects.spawn_burst(position + Vector2(0, -20), 18.0, Color(0.55, 0.95, 1.0))
 				else:
@@ -3613,6 +3918,7 @@ func _support_update(delta: float) -> void:
 							e.apply_stun(smite["stun"])
 					main.effects.spawn_burst(position, attack_range + RADIUS, Color(1.0, 0.95, 0.55))
 					main.effects.sfx("flash", 0.7)
+					main.interactions.fire(self, "smite")
 		"aura":
 			# Buffs are read by the units around it (see _update_buffs). In a campaign
 			# wave, each ally it covers trains it a little, counted once a second.
@@ -3760,7 +4066,11 @@ func _heal(w) -> void:
 	var from := position + Vector2(0, -24)
 	main.effects.spawn_beam(from, w.position, Color(0.55, 1.0, 0.55), 8.0)
 	main.effects.sfx("heal")
-	var healed: float = w.receive_heal(damage * _power(), regen_grant)
+	var offered: float = damage * _power()
+	var healed: float = w.receive_heal(offered, regen_grant)
+	main.interactions.react_heal(self, w)
+	if not synergy.is_empty():
+		main.interactions.fire(self, "heal", null, {"target": w, "amount": offered, "over": offered - healed, "at": w.position})
 	if not heal_area.is_empty():
 		var r: float = heal_area[0]
 		for x in main.battlefield.get_warriors() + _villagers():
@@ -3768,6 +4078,7 @@ func _heal(w) -> void:
 				healed += x.receive_heal(damage * _power() * heal_area[1], regen_grant)
 		main.effects.spawn_burst(w.position, r, Color(0.55, 1.0, 0.55))
 	main.missions.earn_xp(xp_kind(), healed, "heal")
+	main.service.on_heal(self, healed)
 
 
 ## Healed by `amount`; returns how much it actually mended (for the healer's training).
@@ -3778,6 +4089,8 @@ func receive_heal(amount: float, regen: Array) -> float:
 	_mend(amount)
 	if hp - before >= 1.0:
 		main.effects.spawn_text(position + Vector2(randf_range(-8, 8), -40), "+%d" % roundi(hp - before), Color(0.5, 1.0, 0.5))
+		if not main.relics.owned.is_empty():
+			main.relics.on_heal(self)   # (the Bell of Mercy)
 	if not regen.is_empty():
 		regen_rate = maxf(regen_rate if regen_left > 0.0 else 0.0, regen[0])
 		regen_left = maxf(regen_left, regen[1])
@@ -3786,6 +4099,13 @@ func receive_heal(amount: float, regen: Array) -> float:
 
 ## Healing that tops up to full but never cuts back overheal.
 func _mend(amount: float) -> void:
+	if blight_t > 0.0:
+		hp = maxf(hp - amount * BLIGHT_TURN, minf(hp, 1.0))   # (blighted: mending rots instead, though it never kills)
+		return
+	if sunder_left > 0.0:
+		amount *= SUNDER_HEAL
+	if main.terrain.visible:
+		amount *= main.terrain.heal_k(self)   # (sacred ground: more; defiled: less)
 	hp = maxf(hp, minf(max_hp, hp + amount))
 
 
@@ -3899,12 +4219,18 @@ func _forms_step(delta: float) -> void:
 			_mend(max_hp * float(golden["heal"]))   # (a second wind as it goes golden)
 		main.effects.sfx("powerup", 1.25)
 		main.effects.spawn_flash(position + Vector2(0, -16), 46.0)
+		syn_ext = 0.0
+		react_ext = 0.0
+		main.interactions.fire(self, "aura_start")
 	if not crimson.is_empty() and crimson_timer <= 0.0 and fighting:
 		crimson_left = crimson["duration"]
 		crimson_timer = crimson["cooldown"]
 		main.effects.spawn_text(position + Vector2(0, -64), "Crimson Aura!", Color(1.0, 0.3, 0.25))
 		main.effects.sfx("powerup", 0.8)
 		main.effects.spawn_burst(position + Vector2(0, -16), 40.0, Color(1.0, 0.25, 0.2))
+		syn_ext = 0.0
+		react_ext = 0.0
+		main.interactions.fire(self, "aura_start")
 	if crimson_left > 0.0:
 		# The aura strains the body (golden or not): it burns health, but never knocks itself out.
 		hp = maxf(1.0, hp - max_hp * crimson["drain"] * delta)
@@ -4101,6 +4427,7 @@ func _lay_trap(at: Vector2) -> void:
 	t.slow = traps.get("slow", [])
 	t.source = get_instance_id()
 	t.credit = xp_kind()
+	t.credit_by = credit_unit()
 	if traps["brew"]:
 		t.poison = poison
 		t.corrode = corrode
@@ -4157,7 +4484,7 @@ func _pike_hit(e, hit: float) -> float:
 		hit *= 1.0 + float(hardened["bonus"])   # (enemies wear no armour: the harder point bites deeper)
 	# Readied: braced, a foe coming on from in front, not one it's caught a moment ago.
 	if still_t >= PIKE_SET and not pike_seen.has(id) and _coming_on(e) and _in_front(e, float(brace.get("arc", 0.75))):
-		var mult: float = float(brace["mult"]) if not brace.is_empty() else PIKE_READY
+		var mult: float = (float(brace["mult"]) if not brace.is_empty() else PIKE_READY) * float(form_bonus.get("pike", 1.0))
 		hit *= mult
 		pike_seen[id] = PIKE_AGAIN
 		_intercepted(e)
@@ -4203,12 +4530,17 @@ func _pike_hit(e, hit: float) -> float:
 				e.apply_stun(0.15)   # (whatever it was doing, broken off: a stun breaks a spell; a Warlord barely feels it)
 			_hold_pose("strike", 0.25)
 			main.effects.spawn_text(position + Vector2(0, -44), "Impaled!", Color(1.0, 0.75, 0.5))
+			main.interactions.fire(self, "impale", e)
 			main.effects.spawn_burst(e.position, 22.0, Color(1.0, 0.8, 0.6))
 	return hit
 
 
 ## A foe caught charging in: slowed (Set Spears), staggered (Hold Fast), pinned (No Passage).
 func _intercepted(e) -> void:
+	main.service.on_intercept(self)
+	if is_instance_valid(e) and not e.dead:
+		e.caught_t = float(main.interactions.SD.REACTIONS["pinned_targets"]["window"])   # (Pinned Targets: the Ballistae's moment)
+		main.interactions.fire(self, "intercept", e)
 	if brace.is_empty() or e.dead:
 		return
 	var sl: Array = brace["slow"]
@@ -4272,6 +4604,7 @@ func _pike_step(delta: float) -> void:
 				if not e.dead:
 					e.apply_knockback(position.direction_to(e.position) * float(haft["push"]))
 					e.apply_slow(haft["slow"][0], haft["slow"][1])
+					main.interactions.fire(self, "shove", e)
 				_hold_pose("strike", 0.15)
 				swing = 0.12
 				break
@@ -4289,6 +4622,7 @@ func _pike_step(delta: float) -> void:
 			if e.knock_mult < 0.5 or e.boss:
 				e.apply_slow(0.3, 1.0)   # (too big to drag: it's held up a moment instead)
 			main.effects.spawn_beam(position + Vector2(0, -14), e.position, Color(0.7, 0.6, 0.45), 3.0)
+			main.interactions.fire(self, "shove", e)
 			swing = 0.12
 			break
 	# Defender's Reach: a foe going past it for one of its charges.
@@ -4305,6 +4639,7 @@ func _pike_step(delta: float) -> void:
 			if not e.dead:
 				var away: Vector2 = (e.position - at).normalized() if e.position.distance_to(at) > 1.0 else Vector2.UP
 				e.apply_knockback(away * float(defend["push"]))
+				main.interactions.fire(self, "shove", e)
 			_hold_pose("strike", 0.2)
 			swing = 0.15
 			main.effects.spawn_text(position + Vector2(0, -44), "Denied!", Color(0.8, 0.9, 1.0))
@@ -4320,6 +4655,7 @@ func _pike_step(delta: float) -> void:
 				if not e.dead:
 					e.apply_knockback(position.direction_to(e.position) * float(sweep["push"]))
 					e.apply_slow(sweep["slow"][0], sweep["slow"][1])
+					main.interactions.fire(self, "shove", e)
 			main.effects.spawn_burst(position + facing * 24.0, attack_range + 10.0, Color(0.85, 0.88, 0.95))
 			main.effects.sfx("slash", 0.7)
 			_hold_pose("strike", 0.25)
@@ -4355,10 +4691,12 @@ func support_thrust(ally, e) -> void:
 	if not is_instance_valid(e) or e.dead or e.flying or _gap_to(e) > attack_range + 2.0 or main.paths.any_wall_between(position, e.position):
 		return
 	support_t = float(phalanx["every"])
+	main.service.on_intercept(self)   # (a supporting thrust: a Pikeman's job too)
 	facing = position.direction_to(e.position)
 	e.take_damage(damage * float(phalanx["support"]) * _power())
 	_hold_pose("strike", 0.15)
 	_hit_spark(e)
+	main.interactions.fire(self, "support", e)
 
 
 ## Hook & Shove: where the troops and objectives it covers stand (its ranged and support
@@ -4390,6 +4728,8 @@ func _guarded_near(p: Vector2, r: float):
 ## Whether this troop can be seen by enemy `e` looking `r` out: lost in its smoke (save
 ## right beside it), or with Leafstep, out of the fight, only nearer.
 func unseen_by(e, r := INF) -> bool:
+	if main.terrain.visible and main.terrain.hides(self, e):
+		return true   # (in a thicket: not picked out from afar)
 	if kind != "assassin":
 		return false
 	var d: float = e.position.distance_to(position)
@@ -4422,7 +4762,9 @@ func speed_mult() -> float:
 		m += GHOST_SPEED
 	if stalking() and position.distance_to(target.position) <= STALK_RANGE:
 		m *= STALK_SPEED   # (creeping up on its mark)
-	return m
+	if not form_bonus.is_empty():
+		m *= float(form_bonus.get("speed", 1.0))   # (a Phalanx keeps its pace; a Column makes good time)
+	return m * syn_k("speed")
 
 
 ## Stalking its mark: out of the fight, its opening strike ready, and a foe to strike.
@@ -4464,13 +4806,16 @@ func _assassin_hit(e, hit: float) -> float:
 	var id: int = e.get_instance_id()
 	var special := 1.0
 	var facing_me: bool = e.aggro == self or (e.last_foe == self and e.last_foe_t > 0.0)
-	var unwary: bool = e.busy_with_other(self) or (position - e.position).dot(e.facing_dir()) < 0.0 or not facing_me
+	var unwary: bool = e.busy_with_other(self) or (position - e.position).dot(e.facing_dir()) < 0.0 or not facing_me \
+			or e.confuse_timer > 0.0   # (Easy Prey: a bewitched foe is never on its guard)
 	var rest: float = float(ambush["rest"]) if not ambush.is_empty() else OPENER_REST
 	if (since_strike >= rest or smoke_ambush) and unwary:
 		# The opening strike: stalked up to, unseen or busy (Ambush: harder, and it can chain).
 		special = float(ambush["mult"]) if not ambush.is_empty() else SNEAK_OPENER
 		opening = true
 		smoke_ambush = false
+		_mark_prey(e)
+		main.interactions.fire(self, "opener", e)
 		main.effects.spawn_text(position + Vector2(0, -46), "Backstab!" if ambush.is_empty() or int(ambush["chain"]) <= 1 else "Ambush!", Color(0.6, 1.0, 0.6))
 		main.effects.spawn_burst(e.position + Vector2(0, -e.radius), 16.0, Color(0.75, 1.0, 0.75))
 	elif e.busy_with_other(self) and not opp_seen.has(id):
@@ -4546,10 +4891,24 @@ func _sabotage(e) -> bool:
 		done = e.delay_windup(float(disrupt["delay"]))
 	if done and not blackout.is_empty():
 		e.apply_blackout(float(blackout["time"]), float(blackout["immune"]))
+	if done:
+		_mark_prey(e)
+		main.interactions.fire(self, "sabotage", e)
 	return done
 
 
+## Marked Prey: a foe struck from hiding or sabotaged is the Archers' to finish.
+func _mark_prey(e) -> void:
+	var r: Dictionary = main.interactions.SD.REACTIONS["marked_prey"]
+	e.hunt = maxf(e.hunt if e.hunt_t > 0.0 else 0.0, float(r["amount"]))
+	e.hunt_t = maxf(e.hunt_t, float(r["time"]))
+
+
 func _on_kill(e) -> void:
+	if since_strike < 0.5 and (pounce or chain_kills > 0):
+		main.service.on_assassination(self)
+	if not legend.is_empty():
+		main.service.killing_instinct(self)   # (Legendary: Killing Instinct)
 	var valuable: bool = VALUE.get(e.kind, 0.0) >= 3.0 or e.tier >= 4
 	if not smoke.is_empty() and float(smoke["refund"]) > 0.0 and valuable and refund_cd <= 0.0:
 		smoke_t = maxf(smoke_t - float(smoke["refund"]), 0.0)
@@ -4587,6 +4946,8 @@ func _chain_next(at: Vector2) -> void:
 					o.falter(float(ambush["fear"]))
 			main.effects.spawn_burst(at, FEAR_REACH * 0.6, Color(0.3, 0.45, 0.3))
 		chain_mults.clear()
+		if chain_kills >= 1:
+			main.interactions.fire(self, "chain_end", null, {"at": at})
 		return
 	lunge_mult = chain_mults.pop_front()
 	lunge_target = best
@@ -4703,14 +5064,17 @@ func _throw_kunai() -> void:
 	p.style = "kunai"
 	p.color = Color(0.85, 0.88, 0.95)
 	p.credit = xp_kind()
+	p.credit_by = credit_unit()
 	p.source = get_instance_id()
 	p.sabotage = float(kunai["delay"])
 	p.saboteur = self
+	p.tag = "none"
 	main.effects.add_projectile(p)
 	facing = position.direction_to(best.position)
 	swing = 0.12
 	_hold_pose("strike", 0.12)
 	main.effects.sfx("bow", 1.6)
+	main.interactions.fire(self, "kunai", best)
 
 
 ## The kunai's struck: set back what it was readying (once per its cooldown), Blackout too.
@@ -4718,8 +5082,12 @@ func kunai_struck(e, delay: float) -> void:
 	if not is_instance_valid(e) or e.dead or e.delay_cd > 0.0:
 		return
 	e.delay_cd = float(kunai.get("every", 8.0))
-	if e.delay_windup(delay) and not blackout.is_empty():
+	var set_back: bool = e.delay_windup(delay)
+	if set_back and not blackout.is_empty():
 		e.apply_blackout(float(blackout["time"]), float(blackout["immune"]))
+	if set_back:
+		_mark_prey(e)
+		main.interactions.fire(self, "sabotage", e)
 
 
 ## Surrounded (SMOKE_CROWD foes on it), or hurt and still being hit.
@@ -4788,6 +5156,7 @@ func _smoke_out() -> void:
 	combo_left = 0
 	main.effects.sfx("frost", 0.6)
 	main.effects.spawn_text(position + Vector2(0, -46), "Smoke!", Color(0.75, 0.78, 0.78))
+	main.interactions.fire(self, "smoke")
 
 
 ## High-value targets are often behind a crowd: the way in goes round its side, while it's
@@ -4909,6 +5278,7 @@ func _blade_strike(first) -> void:
 		if not e.dead and not breath.is_empty():
 			e.apply_burn(breath["burn_dps"], breath["burn_time"])
 		_hit_spark(e)
+	main.interactions.fire(self, "blade", first, {"struck": victims, "at": first.position if is_instance_valid(first) else position})
 	if not chain.is_empty() and blade_storm_t <= 0.0 and is_instance_valid(first):
 		blade_storm_t = BLADE_STORM_CD * haste
 		_blade_chain(first)
@@ -4960,6 +5330,7 @@ func _start_barrage() -> void:
 	barrage_timer = 0.0
 	barrage_t = float(barrage["cooldown"])
 	main.effects.spawn_text(position + Vector2(0, -46), "Barrage!", Color(1.0, 0.85, 0.45))
+	main.interactions.fire(self, "barrage")
 
 
 func _barrage_step(delta: float) -> void:
@@ -5016,9 +5387,12 @@ func _shard_step(delta: float) -> void:
 	p.color = Color(0.7, 0.95, 1.0)
 	p.pierce = int(shard["pierce"])
 	p.credit = xp_kind()
+	p.credit_by = credit_unit()
 	p.source = get_instance_id()
 	p.brittle = brittle
 	p.shatter = shatter
+	p.shooter = self
+	p.tag = "shard"
 	main.effects.add_projectile(p)
 	facing = position.direction_to(best.position)
 	swing = 0.15
@@ -5105,6 +5479,7 @@ func _drop_ward(broken_by_blow: bool) -> void:
 ## Fire Rain: a volley of flaming arrows on a spot.
 func _rain_on(at: Vector2) -> void:
 	var r: float = rain["radius"]
+	main.interactions.fire(self, "rain", null, {"at": at})
 	for e in main.battlefield.get_enemies():
 		if e.position.distance_to(at) <= r + e.radius:
 			e.take_damage(rain["damage"] * _power())
@@ -5131,6 +5506,7 @@ func _start_dash(e) -> void:
 	run_time = 0.0
 	main.effects.spawn_burst(position + Vector2(0, RADIUS), 14.0, Color(0.75, 0.68, 0.55))
 	main.effects.sfx("dash")
+	main.interactions.fire(self, "dash", e)
 
 
 ## Mid-dash: rushes in, bowling over anything on the way (Unstoppable), then strikes.
@@ -5175,6 +5551,7 @@ func _dash_step(delta: float) -> void:
 		again_t = 0.0
 		main.effects.spawn_burst(e.position, 26.0, Color(1.0, 0.9, 0.6))
 		main.effects.sfx("slash", 0.8)
+		main.interactions.fire(self, "dash_hit", e)
 		cd_timer = cooldown / _rate()
 		engaged = e   # if that blow felled it, Unstoppable chains on next frame
 		engaged_id = e.get_instance_id()
@@ -5371,9 +5748,11 @@ func _jostle() -> void:
 ## Standing on thin ice that's cracking: it drops everything and makes for the shore
 ## (hazards.gd). Returns whether it's doing that this frame.
 func _off_the_ice(delta: float) -> bool:
-	if main.hazards.ice.is_empty() or is_emplacement() or wall_guard or held:
+	if (main.hazards.ice.is_empty() and not main.terrain.visible) or is_emplacement() or wall_guard or held:
 		return false
-	var spot: Vector2 = main.hazards.flee_spot(self)
+	var spot: Vector2 = main.hazards.flee_spot(self) if not main.hazards.ice.is_empty() else Vector2.INF
+	if spot == Vector2.INF and main.terrain.visible:
+		spot = main.terrain.flee_spot(self)   # (out of the flames, off the rails, out of the ford... regional terrain)
 	if spot == Vector2.INF:
 		return false
 	_set_target(null)
@@ -5631,7 +6010,7 @@ func _fall_back(delta: float) -> bool:
 		retreating = false
 		return false
 	if not retreating:
-		if not in_danger():
+		if not (is_active() and hp < max_hp * retreat_at and danger_t > 0.0):
 			return false
 		retreating = true
 		safe_t = 0.0
@@ -5642,7 +6021,7 @@ func _fall_back(delta: float) -> bool:
 		main.effects.spawn_text(position + Vector2(0, -44), "Falling back!", Color(1.0, 0.75, 0.35))
 	var near: Array = main.battlefield.enemies_near(position, SAFE_GAP).filter(func(e): return not e.dead)
 	safe_t = 0.0 if not near.is_empty() else safe_t + delta
-	if hp >= max_hp * RECOVER_HP or safe_t >= SAFE_TIME:
+	if hp >= max_hp * maxf(RECOVER_HP, retreat_at + 0.2) or safe_t >= SAFE_TIME:
 		retreating = false
 		return false
 	var dest := _fall_back_spot(near)
@@ -5665,6 +6044,8 @@ func _fall_back(delta: float) -> bool:
 ## else in reach (picked by priority), including while following a move order, or (a
 ## ranged troop) while falling back.
 func _strike_in_reach(delta: float) -> void:
+	if reserve and not is_melee():
+		return   # (held in reserve: a bow or a staff stays quiet; a blade still answers what's on it)
 	if not blade.is_empty() and _blade_step():
 		return   # (a foe's close: the sword, not the staff)
 	if offhand_timer > 0.0:
@@ -5977,7 +6358,7 @@ func _lance_look(look: Dictionary) -> Dictionary:
 		return look
 	if not look.has("lance"):
 		var high := _high_paths()
-		var spear := Sprites.combo_forced(kind, high[0], high[1], {"right": 3, "left": "body"}, look["name"] + "_lance")
+		var spear := Sprites.combo_forced(kind, high[0], high[1], {"right": 3, "left": "body"}, look["name"] + "_lance", Sprites.look_kind(kind))
 		look["lance"] = {"name": spear, "layers": look["layers"], "tag": look["tag"], "recolor": look["recolor"],
 				"frames": Sprites.frames(spear, look["recolor"], look["tag"], look["layers"]), "poses": {}}
 	return look["lance"]
@@ -6198,7 +6579,8 @@ const MOUNTS := Sprites.MOUNT_CREW   # see Sprites.draw_mount for the layout
 ## damage.
 func _crew_look() -> Dictionary:
 	var troop: String = MOUNTS[kind]
-	var look_name := troop
+	var look_name := Sprites.look_kind(troop)   # (in the player's chosen costume)
+	var dress := look_name
 	var recolor := {}
 	var tag := ""
 	if troop != "cannoneer":
@@ -6211,9 +6593,9 @@ func _crew_look() -> Dictionary:
 				if q >= 0:
 					high.append(q)
 		if high.size() >= 2:
-			look_name = Sprites.combo(troop, high[0], high[1])
-		elif high.size() == 1 and Sprites.SPRITES.has("%s_p%d" % [troop, high[0]]):
-			look_name = "%s_p%d" % [troop, high[0]]
+			look_name = Sprites.combo(troop, high[0], high[1], dress)
+		elif high.size() == 1 and Sprites.SPRITES.has("%s_p%d" % [dress, high[0]]):
+			look_name = "%s_p%d" % [dress, high[0]]
 		if troop == "archer" and tiers[0] > 0:
 			recolor = {"e": Projectile.ARROW_SHAFTS[tiers[0]], "a": Projectile.ARROW_HEADS[tiers[0]]}
 			tag = "+g%d" % tiers[0]
@@ -6485,6 +6867,10 @@ func _draw() -> void:
 		tint = Color(0.7, 1.15, 0.6)   # slimed: green and sticky
 	elif hex_left > 0.0 and hurt <= 0.0:
 		tint = Color(0.85, 0.65, 1.15)   # hexed by his dirge: a sickly violet
+	elif sunder_left > 0.0 and hurt <= 0.0:
+		tint = Color(0.82, 0.78, 0.86)   # sundered: drained, greyed
+	elif blight_t > 0.0 and hurt <= 0.0:
+		tint = Color(0.75, 0.9, 0.6)   # blighted: a sick green
 	if stalk_k > 0.0:
 		tint.a *= lerpf(1.0, STALK_ALPHA, stalk_k)   # an Assassin stalking (or in its smoke): half seen
 	if clone_of != null:
@@ -6544,6 +6930,10 @@ func _draw() -> void:
 			_draw_back_weapon(slung, body.position)
 		draw_texture_rect(tex, body, false, tint)
 		_remember_body(tex, Transform2D(motion[1], Vector2(fx * motion[2].x, motion[2].y), 0, origin + Vector2(0, size.y / 2)), body)
+		if kind == "beacon":
+			_draw_beacon_flicker(body)
+		elif kind == "gateway":
+			_draw_portal_shimmer(body)
 	draw_set_transform(Vector2.ZERO)
 	_draw_idle_props(origin, size)
 	if (kind == "mine" or kind == "statue") and build_left <= 0.0:
@@ -6666,11 +7056,22 @@ func _draw() -> void:
 		draw_line(hilt - aim.orthogonal() * 4.0, hilt + aim.orthogonal() * 4.0, Color(0.85, 0.75, 0.4), 2.0, true)
 		if k > 0.0:
 			draw_arc(hilt, length, aim.angle() - 0.9 * flip, aim.angle(), 10, Color(col, 0.5 * k), 3.0, true)
-	if shield_hp > 0.0:
+	if shield_hp > 0.0 and sunder_left > 0.0:
+		# A muted ward: a dull grey ring, broken, till the sundering passes.
+		for i in 6:
+			draw_arc(Vector2(0, -6), 25.0, i * TAU / 6.0, i * TAU / 6.0 + 0.6, 4, Color(0.6, 0.58, 0.62, 0.55), 2.0)
+	elif shield_hp > 0.0:
 		# A Healer's ward: a golden bubble, fading as it's worn down.
 		var left := clampf(shield_hp / maxf(shield_max, 1.0), 0.2, 1.0)
 		draw_arc(Vector2(0, -6), 25.0, 0.0, TAU, 28, Color(1.0, 0.88, 0.45, 0.55 * left + 0.1 * sin(anim_t * 6.0)), 2.5, true)
 		draw_arc(Vector2(0, -6), 22.0, -2.4, -0.7, 8, Color(1.0, 0.97, 0.8, 0.5 * left), 1.5, true)
+	if sunder_left > 0.0:
+		# Sundered: a broken oath-ring over its head (a pixel ring, a wedge missing).
+		var o := Vector2(-6, -48)
+		var col := Color(0.78, 0.42, 0.85, 0.75 + 0.2 * sin(anim_t * 8.0))
+		for px in [Vector2(2, 0), Vector2(3, 0), Vector2(1, 1), Vector2(0, 2), Vector2(0, 3), Vector2(1, 4), Vector2(2, 5), Vector2(3, 5), Vector2(4, 4), Vector2(5, 3)]:
+			draw_texture_rect(Sprites.white(), Rect2(o + px * 2.0, Vector2(2, 2)), false, col)
+		draw_texture_rect(Sprites.white(), Rect2(o + Vector2(10, 0), Vector2(2, 2)), false, Color(col, col.a * 0.5))   # (the snapped-off end)
 	if brace_key != 0:
 		# Braced for a warned blow: shield up toward it, feet set.
 		var pulse := 0.65 + 0.25 * sin(anim_t * 14.0)
@@ -6693,6 +7094,91 @@ func _draw() -> void:
 		var top := Vector2(-RADIUS, -_bar_height())
 		draw_texture_rect(Sprites.white(), Rect2(top, Vector2(RADIUS * 2, 4)), false, Color(0, 0, 0, 0.6))
 		draw_texture_rect(Sprites.white(), Rect2(top, Vector2(RADIUS * 2 * hp / max_hp, 4)), false, Color(0.35, 0.75, 1.0))
+	if soldier != null and soldier.rank > 0:
+		_draw_rank(Vector2(-RADIUS - 6.0, -_bar_height() + 2.0))
+	if champion != "":
+		_draw_champion(feet)
+
+
+## A champion's marks: a ring of their colour at the feet and a pennant over the head.
+func _draw_champion(feet: float) -> void:
+	var col: Color = main.alliance.champion_color(champion)
+	draw_set_transform(Vector2(0, feet), 0, Vector2(1, 0.45))
+	draw_arc(Vector2.ZERO, RADIUS + 5.0, 0, TAU, 28, Color(col, 0.85), 2.5, true)
+	draw_set_transform(Vector2.ZERO)
+	var top := Vector2(RADIUS + 4.0, -_bar_height() - 2.0)
+	draw_line(top, top + Vector2(0, 16), OUTLINE_COLOR, 2.0)
+	draw_colored_polygon(PackedVector2Array([top, top + Vector2(10, 3.5), top + Vector2(0, 7)]), OUTLINE_COLOR)
+	draw_colored_polygon(PackedVector2Array([top + Vector2(1, 1.2), top + Vector2(8, 3.5), top + Vector2(1, 5.8)]), col)
+
+
+## Its rank, by the health bar: one to three gold chevrons (Seasoned, Veteran, Elite), a
+## gold star for a Legendary.
+## The Beacon's fire, alive: its tips flicker (a sprite pixel lit or not, a few times
+## a second), its glow breathes, the lit window wavers, and embers rise. Drawn over its
+## sprite in sprite pixels (body: the sprite's rect), from the atlas's white texture so
+## it batches with everything else.
+func _draw_beacon_flicker(body: Rect2) -> void:
+	var u := body.size / float(Sprites.SIZE)
+	var ms := Time.get_ticks_msec() + get_instance_id() % 997
+	var at := func(c: float, r: float) -> Vector2: return body.position + Vector2(c, r) * u
+	var w: Texture2D = Sprites.white()
+	var k := 0.5 + 0.5 * sin(ms / 140.0) * sin(ms / 53.0)   # 0..1, never quite regular
+	Sprites.disc(self, at.call(8.0, 3.0), 5.5 * u.x + k * u.x, Color(1.0, 0.62, 0.22, 0.1 + 0.1 * k))
+	var step := int(ms / 90)
+	var h := (step * 7919) % 16
+	# Flame tips: one lick above the basket, one in its top row, a third now and then.
+	draw_texture_rect(w, Rect2(at.call(7.0 + float(h % 2), -1.0), u), false, Color(1.0, 0.55, 0.15, 0.85 if h < 11 else 0.0))
+	draw_texture_rect(w, Rect2(at.call(6.0 + float(h % 4), 1.0), u), false, Color(1.0, 0.92, 0.6, 0.9))
+	if h % 3 == 0:
+		draw_texture_rect(w, Rect2(at.call(6.0 + float((h / 4) % 4), 0.0), u), false, Color(1.0, 0.75, 0.25, 0.9))
+	# The lit window wavers with the fire.
+	draw_texture_rect(w, Rect2(at.call(7.0, 11.0), u * Vector2(2, 2)), false, Color(1.0, 0.96, 0.75, 0.28 * k))
+	# Two embers drifting up and out.
+	for i in 2:
+		var f := fmod(ms / 1400.0 + i * 0.5, 1.0)
+		var e: Vector2 = at.call(7.5 + (i * 2 - 1) * (0.5 + f * 1.5), -1.0 - f * 4.0)
+		draw_texture_rect(w, Rect2(e, u * 0.5), false, Color(1.0, 0.7, 0.3, 0.8 * (1.0 - f)))
+
+
+## The Runic Gateway's portal, shimmering: a band of light sweeps down it, a pixel or
+## two glints, and the runes on its stones pulse; brighter while it's linked.
+func _draw_portal_shimmer(body: Rect2) -> void:
+	var u := body.size / float(Sprites.SIZE)
+	var ms := Time.get_ticks_msec() + get_instance_id() % 997
+	var w: Texture2D = Sprites.white()
+	var on := 1.0 if main != null and main.gateways.linked(self) != null else 0.55
+	var band := fmod(ms / 160.0, 12.0) - 2.0   # rows below the portal's top (7..14)
+	for r in range(7, 15):
+		var d := absf(float(r - 7) - band)
+		if d < 2.0:
+			draw_texture_rect(w, Rect2(body.position + Vector2(5, r) * u, u * Vector2(6, 1)), false,
+					Color(0.88, 0.92, 1.0, 0.6 * (1.0 - d / 2.0) * on))
+	var step := int(ms / 150)
+	for i in 2:
+		var h := (step * 7919 + i * 104729) % 48
+		draw_texture_rect(w, Rect2(body.position + Vector2(5 + h % 6, 7 + h / 6) * u, u), false, Color(1, 1, 1, 0.7 * on))
+	var pulse := 0.5 + 0.5 * sin(ms / 400.0)
+	for c in [Vector2(2, 8), Vector2(2, 11), Vector2(13, 8), Vector2(13, 11)]:
+		draw_texture_rect(w, Rect2(body.position + c * u, u), false, Color(0.8, 0.85, 1.0, 0.55 * pulse * on))
+
+
+func _draw_rank(at: Vector2) -> void:
+	var gold := Color(1.0, 0.82, 0.3)
+	if soldier.rank >= 4:
+		var pts := PackedVector2Array()
+		for i in 10:
+			pts.append(at + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * (4.5 if i % 2 == 0 else 2.0))
+		draw_colored_polygon(pts, OUTLINE_COLOR)
+		var inner := PackedVector2Array()
+		for i in 10:
+			inner.append(at + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * (3.3 if i % 2 == 0 else 1.4))
+		draw_colored_polygon(inner, gold)
+		return
+	for i in soldier.rank:
+		var y: float = at.y + i * 3.0 - (soldier.rank - 1) * 1.5
+		draw_polyline(PackedVector2Array([Vector2(at.x - 3, y - 1.5), Vector2(at.x, y + 1), Vector2(at.x + 3, y - 1.5)]), OUTLINE_COLOR, 2.6)
+		draw_polyline(PackedVector2Array([Vector2(at.x - 3, y - 1.5), Vector2(at.x, y + 1), Vector2(at.x + 3, y - 1.5)]), gold, 1.4)
 
 
 func _remember_body(tex: Texture2D, xform: Transform2D, rect: Rect2) -> void:
@@ -6864,3 +7350,16 @@ func _orb_color() -> Color:
 		return _staff_color()
 	var look := _look_path()
 	return MAGE_ORB_COLORS[look] if look >= 0 else Color(0.85, 0.55, 1.0)
+
+
+## A synergy's lifts and charged blow wear off.
+func _syn_step(delta: float) -> void:
+	for k in syn_boost.keys():
+		syn_boost[k][1] -= delta
+		if syn_boost[k][1] <= 0.0:
+			syn_boost.erase(k)
+			buff_timer = 0.0
+	if not syn_next.is_empty():
+		syn_next["time"] = float(syn_next["time"]) - delta
+		if float(syn_next["time"]) <= 0.0:
+			syn_next = {}

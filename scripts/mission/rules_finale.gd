@@ -504,7 +504,7 @@ func _fall_back(earned: bool) -> void:
 	wrath = null
 	var army := []
 	for w in main.warrior_layer.get_children():
-		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null:
+		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null or w.from_allies():   # (reinforcements and champions don't carry over)
 			continue
 		army.append(_unit_record(w))
 		w.queue_free()
@@ -520,7 +520,7 @@ func _fall_back(earned: bool) -> void:
 func army_mult() -> float:
 	var worth := 0.0
 	for w in main.battlefield.get_warriors():
-		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null:
+		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null or w.from_allies():   # (only the army itself: not the allies' help)
 			continue
 		var d: Dictionary = Data.WARRIORS[w.kind]
 		worth += float(d["cost"])
@@ -712,7 +712,7 @@ func checkpoint() -> void:
 	cp_xp = main.battle_xp.duplicate()
 	var army := []
 	for w in main.warrior_layer.get_children():
-		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null:
+		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null or w.from_allies():   # (reinforcements and champions don't carry over)
 			continue
 		army.append(_unit_record(w))
 	Campaign.set_checkpoint(Campaign.mission_id, CP + field, {"zone": CP + field, "field": field, "name": FIELDS[field]["name"],

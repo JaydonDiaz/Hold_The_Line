@@ -144,3 +144,68 @@ Covered by `tests/redraw_test.gd`.
 - **Read it as:** the CPU side within about a factor of 2; the draw-call side likely
   better on the Mac than a real phone. The real check is a phone (see the report's
   next steps).
+
+## Expansion phase 1 (2026-11-26)
+
+Same machine and settings as above. "Before" is `6e860db` (phase5 HEAD, in a separate
+worktree), "after" is 6e860db plus the uncommitted phase 1 work (veterancy and service
+records, formations' bonuses, notices, battle stats, intel, the army panel, overlays),
+measured side by side, alternating, 30 s each.
+
+New labels in `perf_stress.gd` (words anywhere in the label, combinable):
+`formed` makes each row of troops a formation (Skirmish Line / Crescent, held),
+`overlays` switches every battlefield overlay on, `veterans` ranks every soldier
+(Seasoned to Legendary, in turn). They only work on code that has these features.
+
+| Run | before avg / p95 / p99 / max | after avg / p95 / p99 / max | >33 ms | draw calls before → after |
+|---|---|---|---|---|
+| heavy | 5.70 / 10.82 / 12.38 / 14.41 | 5.75 / 10.72 / 12.25 / 13.73 | 0 / 0 | 485 → 485 |
+| heavy | 5.65 / 10.99 / 12.16 / 15.12 | 5.96 / 10.96 / 12.53 / 16.43 | 0 / 0 | 485 → 486 |
+| typical | 4.21 / 5.60 / 6.66 / 9.09 | 4.13 / 5.77 / 6.78 / 8.25 | 0 / 0 | 453 → 417 |
+| typical | 3.99 / 5.21 / 6.36 / 9.18 | 4.04 / 5.14 / 6.51 / 8.56 | 0 / 0 | 425 → 414 |
+| heavy_phone | 5.77 / 9.94 / 10.87 / 14.19 | 5.98 / 10.57 / 11.88 / 14.60 | 0 / 0 | 465 → 479 |
+| heavy_phone | 5.82 / 9.71 / 11.62 / 14.42 | 5.95 / 10.57 / 11.62 / 14.36 | 0 / 0 | 464 → 487 |
+| heavy_phone, E-cores | 29.04 / 53.04 / 59.01 / 185.87 | 29.31 / 52.90 / 60.50 / 69.83 | 340 / 385 | 471 → 478 |
+| heavy_phone, E-cores | 29.11 / 53.18 / 59.96 / 67.78 | 30.04 / 54.14 / 62.19 / 76.73 | 389 / 440 | 481 → 503 |
+
+After only (the features are new):
+
+| Run | avg | p95 | p99 | max | >33 ms | draw calls | objects |
+|---|---|---|---|---|---|---|---|
+| heavy_formed | 5.90 | 11.23 | 12.35 | 15.18 | 0 | 484 | 2273 |
+| heavy_formed | 5.86 | 11.37 | 12.64 | 15.15 | 0 | 483 | 2283 |
+| heavy_formed_overlays | 6.41 | 12.81 | 14.87 | 18.19 | 0 | 562 | 2805 |
+| heavy_formed_overlays | 6.25 | 12.54 | 13.75 | 17.80 | 0 | 551 | 2710 |
+| heavy_veterans | 6.11 | 11.98 | 13.58 | 15.96 | 0 | 485 | 2311 |
+| heavy_veterans | 5.90 | 11.04 | 13.30 | 17.94 | 0 | 494 | 2287 |
+| typical_formed | 4.09 | 5.41 | 6.54 | 8.54 | 0 | 418 | 1947 |
+| typical_formed | 4.00 | 5.52 | 6.66 | 8.42 | 0 | 415 | 1900 |
+| typical_formed_overlays | 4.55 | 6.05 | 6.77 | 8.28 | 0 | 523 | 2356 |
+| typical_formed_overlays | 4.46 | 5.94 | 7.01 | 10.02 | 0 | 500 | 2371 |
+| heavy_phone_formed, E-cores | 29.64 | 53.65 | 58.49 | 69.62 | 428 | 488 | 2167 |
+| heavy_phone_formed_overlays, E-cores | 30.67 | 52.65 | 64.07 | 77.73 | 501 | 535 | 2603 |
+
+perf_terrain (`--resolution 640x1040`, 30 s), before → after:
+
+| Run | before avg / p95 / p99 / max | after avg / p95 / p99 / max |
+|---|---|---|
+| stonehollow_quarry | 8.09 / 9.31 / 10.33 / 12.34 | 8.37 / 11.07 / 14.12 / 18.07 (one-off; the next two weren't) |
+| stonehollow_quarry | 7.67 / 9.06 / 10.14 / 12.43 | 7.76 / 8.85 / 9.85 / 11.84 |
+| stonehollow_quarry | 7.63 / 9.16 / 10.03 / 10.93 | 7.25 / 8.66 / 9.76 / 11.05 |
+| open | 7.04 / 8.74 / 9.42 / 11.46 | 7.60 / 9.07 / 10.06 / 12.81 |
+| open | 7.36 / 8.59 / 9.45 / 10.51 | 7.11 / 8.50 / 9.11 / 10.64 |
+
+perf_south `dd_orerun` (an escort formation): 4.81 / 6.14 / 6.60 and 4.79 / 6.08 / 6.53 before,
+4.81 / 6.10 / 6.56 and 4.89 / 6.16 / 6.68 after. perf_modes (Village Road): unchanged
+(6.1-6.2 ms avg with villagers, 5.5-5.6 without, both).
+
+Where the scripts' time went (heavy, `profile`, two runs each, ms a frame): enemies
+1.94-1.96 → 1.98-2.02, warriors 0.25 → 0.26-0.28, main+hud 0.18 → 0.20; with formations
+held and every soldier ranked, warriors 0.30 and main+hud 0.21.
+
+**Reading:** phase 1 costs about 0.1 ms a heavy frame on a P-core (2-3%), 0.3-0.5 ms on the
+E-cores (scripts 14.5 → 14.9 ms); p95 and p99 are within the runs' wobble everywhere, and
+no new frames over 33 ms on the P-cores. Nothing was changed for it. The overlays, when the
+player turns them all on, cost about 70-100 draw calls and 450-500 drawn objects more
+(each anti-aliased ring and line is a draw call of its own): about +0.5 ms a typical frame,
++1.3 ms at p95 in the heavy fight.

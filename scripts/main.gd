@@ -13,6 +13,17 @@ extends Node2D
 ##   groups, orders, formation_ctl   selecting, ordering and arranging troops
 ##   input          clicks, taps, drags and keys
 ##   effects, drawing   visual effects and sounds; drawing the field
+##   events         the event bus (troop down, promoted, boss on the field...)
+##   service        soldiers: names, service records, veterancy, Legendary passives
+##   stats          the battle's statistics (the post-battle report)
+##   intel          scout reports on the next wave (built a wave ahead)
+##   notices        threat notices in the corner, from the events (rate-limited)
+##   presets        upgrade presets: saved builds put on other troops
+##   custom         Freeplay's sandbox: custom waves and test controls
+##   achieve        achievements (only for show), kept between games
+##   interactions   crosspath synergies and inter-unit reactions (data/synergy_data.gd)
+##   beacons, detection   Beacon Towers' light and watch; hidden foes and finding them
+##   gateways       Runic Gateways: links, crossings, wards and displacement
 ## Reach them through main: main.waves.start_wave(), main.battlefield.get_enemies()...
 
 const Data = preload("res://scripts/data/data.gd")
@@ -69,6 +80,31 @@ const EffectsCtl = preload("res://scripts/game/effects.gd")
 var effects: EffectsCtl = EffectsCtl.new(self)
 const DrawingCtl = preload("res://scripts/game/drawing.gd")
 var drawing: DrawingCtl = DrawingCtl.new(self)
+const EventsCtl = preload("res://scripts/game/events.gd")
+var events: EventsCtl = EventsCtl.new(self)
+const ServiceCtl = preload("res://scripts/game/service.gd")
+var service: ServiceCtl = ServiceCtl.new(self)
+const StatsCtl = preload("res://scripts/game/battle_stats.gd")
+var stats: StatsCtl = StatsCtl.new(self)
+const IntelCtl = preload("res://scripts/game/intel.gd")
+var intel: IntelCtl = IntelCtl.new(self)
+const NoticesCtl = preload("res://scripts/game/notices.gd")
+var notices: NoticesCtl = NoticesCtl.new(self)
+const PresetsCtl = preload("res://scripts/game/presets.gd")
+var presets: PresetsCtl = PresetsCtl.new(self)
+const CustomCtl = preload("res://scripts/game/custom_waves.gd")
+var custom: CustomCtl = CustomCtl.new(self)
+const InteractionsCtl = preload("res://scripts/game/interactions.gd")
+var interactions: InteractionsCtl = InteractionsCtl.new(self)
+const BeaconsCtl = preload("res://scripts/game/beacons.gd")
+var beacons: BeaconsCtl = BeaconsCtl.new(self)
+const DetectionCtl = preload("res://scripts/game/detection.gd")
+var detection: DetectionCtl = DetectionCtl.new(self)
+const GatewaysCtl = preload("res://scripts/game/gateways.gd")
+var gateways: GatewaysCtl = GatewaysCtl.new(self)
+const AchieveCtl = preload("res://scripts/game/achievements.gd")
+var achieve: AchieveCtl = AchieveCtl.new(self)
+var relics = preload("res://scripts/game/relics.gd").new(self)   # Phase 6: relics carried into an Expedition battle (none elsewhere)
 
 
 # --- The battle's shared state ----------------------------------------------------
@@ -85,6 +121,8 @@ var started := false     # set once the player picks a mode
 var selected_grave = null   # a grave clicked to see who fell there
 var grave_layer := Node2D.new()
 var hazards := preload("res://scripts/field/hazards.gd").new()   # thin ice and blizzards (the North), over the ground
+var terrain := preload("res://scripts/field/terrain.gd").new()   # regional terrain (Phase 3: terrain_data.gd), over the ground
+var terrain_open := false   # regional terrain is on (the campaign and Classic on its maps; the Sandbox's Battlefield)
 var gust := 0.0                    # how hard a blizzard is blowing now (0-1; see hazards.gd)
 var bells := preload("res://scripts/field/bells.gd").new()   # the High Monastery's temple bells
 var conduits := preload("res://scripts/field/conduits.gd").new()   # the Arcane Spires' rune circles
@@ -92,11 +130,17 @@ var contracts := preload("res://scripts/campaign/contracts.gd").new()   # the Fr
 var night := preload("res://scripts/field/night.gd").new()   # a night battle's darkness and lanterns (Carnival Night)
 var corpse_layer := Node2D.new()   # enemies falling as they die (see spawn_corpse), on the ground under the troops
 var ambience := Ambience.new()   # the mood over the field (light, weather, critters), by mode
+var alliance := preload("res://scripts/game/alliance.gd").new()   # Phase 4: the allied factions' reinforcements (campaign)
 var powers := CastlePowers.new()   # the Castle tab: abilities, Stone Walls, Ballistae
 var permadeath := false   # downed warriors die for good unless revived (every difficulty; not the Tutorial or Freeplay)
 var freeplay := false    # sandbox: unlimited gold, the castle can't fall, spawn any wave at will
 var tutorial := false    # tutorial mode: a normal game with a guide, where the castle can't fall
 var campaign := false
+## The expansion's new emplacements (Beacon Tower, Runic Gateway) outside the campaign: off,
+## so Classic, Freeplay and the Tutorial play as before (tests turn it on).
+var expansion_open := false
+var expedition = null   # the Expedition this battle is part of (scripts/expedition/expedition.gd), null otherwise
+var challenge = null   # a Challenge mode battle's restrictions (scripts/game/challenge.gd), null otherwise
 var rules = null   # the battle's rules (scripts/mission/rules.gd): castle defense unless the mission says otherwise
 var camp: Node2D = null   # the work camp standing in for the castle, on a battlefield without one
 var battle_id := ""       # a Battle Modes scenario being played (scenarios.gd), "" otherwise
@@ -108,6 +152,7 @@ var stage_music := "calm"   # this battlefield's peaceful music between waves (a
 var map_extra := {}   # changes the battle makes to how its field looks (Dawnspire in ruins: {"ruined": true}); cleared on a new field
 var battle_music := "battle"   # ...and its own battle music during waves (audio.gd BATTLES)
 var credit := ""             # campaign XP: the unit kind whose doing the damage dealt right now is
+var credit_by = null         # veterancy: the soldier (a Warrior) whose doing it is, or null (see soldier.gd)
 var battle_xp := {}          # campaign XP earned this battle: unit kind -> XP
 var mission := {}        # that mission's data (campaign_data.gd MISSIONS); empty outside the campaign
 var gold: int = Data.START_GOLD
@@ -179,6 +224,7 @@ var bard_instruments := []   # what the Bards on the field are playing (see _bar
 var song_on := true   # the player can switch the eight-Bard song off (from any Bard's panel)
 var hurt_by = null           # while an enemy's blow or shot lands on a troop: that enemy (a ward throws some back at it)
 var heavy_key := 0            # while an enemy's warned blow is landing: its windup_key (see defense.gd)
+var hit_area := false        # while an area attack (a stomp, a blast, breath, a piercing bolt) is landing on troops
 var hit_from := Vector2.INF   # while a shot's hitting: where it came from (Shieldbearers' shields); INF for blows
 ## Your troops fallen for good this battle, that a Gravebinder could still raise: each a
 ## record of what it was (its kind, upgrades, what they'd made it, its look) and where it

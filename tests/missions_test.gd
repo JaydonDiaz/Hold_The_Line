@@ -245,8 +245,8 @@ func _battle_modes() -> void:
 	await create_timer(0.8).timeout
 	hud._show_cards("battle")
 	var names: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names == ["Multiple Positions", "Hold the Pass", "Protect the Objective", "Evacuation", "Capture and Hold",
-			"Convoy Escort", "Fighting Retreat", "Back"], "Battle Modes: the seven kinds besides Classic's castle, and Back (%s)" % ", ".join(names))
+	check(names == ["Challenges", "Multiple Positions", "Hold the Pass", "Protect the Objective", "Evacuation", "Capture and Hold",
+			"More", "Back"], "Battle Modes, page 1: Challenges, five kinds besides Classic's castle, More and Back (%s)" % ", ".join(names))
 	# Two rows of four along the bottom: every card clear of the castle, inside the screen, and no
 	# character used twice.
 	await create_timer(1.0).timeout
@@ -266,11 +266,27 @@ func _battle_modes() -> void:
 		var lk: String = c.get_meta("look", "")
 		if ts.LOOKS.has(lk) and lk != "":
 			scenes[lk] = true
-	check(scenes.size() == 7 and scenes.keys().all(func(k): return main.Scenarios.TYPES.has(k)),
-			"...and its own scene behind the castle while it's hovered (%s)" % ", ".join(scenes.keys()))
-	hud.mode_cards[0].mouse_entered.emit()
+	hud._show_cards("battle2")
+	await create_timer(1.0).timeout
+	var names2: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
+	check(names2 == ["Convoy Escort", "Fighting Retreat", "Siege Defense", "Relief Force", "Counteroffensive", "Last Stand", "Encirclement", "Back"],
+			"Battle Modes, page 2: the other seven kinds and Back (%s)" % ", ".join(names2))
+	low = true
+	seen = {}
+	for c in hud.mode_cards:
+		low = low and c.position.y >= 630.0 and c.position.x >= 0.0 and c.position.x + c.size.x <= 640.0
+		seen[(c.get_child(1) as TextureRect).texture] = true
+		var lk: String = c.get_meta("look", "")
+		if ts.LOOKS.has(lk) and lk != "":
+			scenes[lk] = true
+	check(low and seen.size() == hud.mode_cards.size(), "...also two rows of four, each with its own character")
+	check(scenes.size() == 13 and scenes.keys().all(func(k): return main.Scenarios.TYPES.has(k) or k == "challenge"),
+			"...and every kind (and Challenges) has its own scene behind the castle while it's hovered (%s)" % ", ".join(scenes.keys()))
+	hud._show_cards("battle")
+	await create_timer(1.0).timeout
+	hud.mode_cards[1].mouse_entered.emit()
 	check(ts.look == "positions", "...hovering Multiple Positions shows its scene (%s)" % ts.look)
-	hud.mode_cards[0].mouse_exited.emit()
+	hud.mode_cards[1].mouse_exited.emit()
 	await create_timer(0.4).timeout
 	check(ts.look == "", "...and leaving it goes back to the plain title screen")
 	for lk in ["positions", "pass", "protect", "evac", "capture", "escort", "retreat"]:
@@ -343,8 +359,11 @@ func _battle_modes() -> void:
 			and not main.castle.visible and main.camp != null, "The Three Watchtowers on Hard: three watchtowers to hold, and no castle")
 	var all_open := true
 	for k in main.Data.WARRIORS:
-		all_open = all_open and main.missions.allowed(k) and main.missions.max_tier(k, 0) == 4
-	check(all_open, "...with every unit and every tier open, as in Classic")
+		if k in main.missions.EXPANSION_KINDS:
+			all_open = all_open and not main.missions.allowed(k)   # (Beacon Tower, Runic Gateway: campaign only for now)
+		else:
+			all_open = all_open and main.missions.allowed(k) and main.missions.max_tier(k, 0) == 4
+	check(all_open, "...with every unit (but the campaign-only Beacon and Gateway) and every tier open, as in Classic")
 	main.gold = 999
 	main.placing_type = "swordsman"
 	main.hiring.hire_at(Vector2(320, 560))

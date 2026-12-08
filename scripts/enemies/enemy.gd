@@ -23,6 +23,9 @@ signal died(enemy)
 signal reached_castle(enemy)
 
 const Sprites = preload("res://scripts/art/sprites.gd")
+const Foes3 = preload("res://scripts/enemies/foes3.gd")
+const Elites = preload("res://scripts/enemies/elites.gd")
+const Minibosses = preload("res://scripts/enemies/minibosses.gd")
 const REACH := 6.0
 const FLY_HEIGHT := 18.0   # how far above its shadow a flyer is drawn
 const FUSE := 0.6          # seconds a Sapper's bomb fizzes before it goes off
@@ -47,6 +50,7 @@ const EXPLOSIVE := "explosive" # cannon shells and their bomblets, an Alchemist'
 const ICE_BONUS := 2.0         # ice does this much more to a Slime...
 const CRUST_TIME := 2.5        # ...and ices it over for this long: physical hits land, it moves slower
 const CRUST_SLOW := 0.4
+const HUNT_SEEK := 2000.0      # a hunter's: the whole field
 const SLIME_SEEK := 420.0      # how far a Slime looks for a troop to go after
 
 var kind := ""
@@ -87,6 +91,7 @@ var summon := {}            # Ogre King: kinds, count, cooldown
 var horn := {}              # Ogre King: kinds, count, cooldown of the war horn's new wave
 var breath := {}            # Wyvern: damage (scaled), radius, range, cooldown
 var ranged := {}            # Skeleton Archer: range, speed of its arrows
+var hunter := false         # Challenge mode's Endless Hunt: it goes for the nearest troop, never the castle
 var gooey := false          # Slime: physical hits sink in harmlessly unless it's iced over
 var goo := {}               # Slime: slow, time its blows slow troops by
 var ice_crust := 0.0        # Slime: seconds left iced over
@@ -156,11 +161,25 @@ var burn_credit := ""       # campaign XP: whose fire, poison, rot and thorns th
 var poison_credit := ""
 var decay_credit := ""
 var thorn_credit := ""
+var burn_by = null           # ...and the soldiers whose they are (veterancy)
+var poison_by = null
+var decay_by = null
+var thorn_by = null
 # Alchemist effects.
 var poisons := {}           # alchemist id -> [dps per stack, stacks, seconds left]; only the worst one hurts
 var poison_stacks := 0      # stacks of the worst poison (for the bubbles)
 var corrode := 0.0          # takes this much extra damage
 var corrode_timer := 0.0
+var mark := 0.0             # Marked (a Revealing Beacon's light): takes this much more from everyone...
+var mark_t := 0.0           # ...for this long
+var mark_guide := false     # ...and the troops it guides hit it harder still (Guiding Light)
+var hunt := 0.0             # Hunted (an Assassin's Marked Prey, an Archer's Called Shot): Archers do this much more...
+var hunt_t := 0.0           # ...for this long (and go for it first)
+var caught_t := 0.0         # caught by a Pikeman a moment ago (Pinned Targets)
+var concealed := false      # it can hide: troops can't pick it out until it's found (game/detection.gd)
+var conceal_level := 1      # ...1: plain stealth; 2: deeper (needs a Piercing Light, or a troop right beside it)
+var revealed_t := 0.0       # > 0: found (seen, struck, or in a beacon's light) this much longer
+var burned_t := 0.0         # in a Searing Light beacon's light (holy burn)
 # Barricades.
 var wall_target = null      # the barricade this enemy has set about breaking
 var stuck_check := Vector2.ZERO
@@ -186,6 +205,7 @@ var brittle_fx := {}        # time, bonus, every
 var shatter_fx := {}        # damage, radius, window, spread ({}: it doesn't shatter)
 var brittle_gen := 0        # 0: marked by a Witch; 1: by a shatter (its own shatter spreads nothing)
 var brittle_by := ""        # campaign XP: whose it is
+var brittle_unit = null     # ...and the soldier's (veterancy)
 var broke_t := 0.0          # > 0: its Brittle just broke; killed now, it still shatters
 var _breaking := false
 var windup_key := 0         # a fresh number each time it starts a warned blow (troops decide about each once: see defense.gd)
@@ -260,6 +280,73 @@ var band = null             # the warband it marches in (warband.gd), till the b
 var band_k := 1.0           # ...its pace in the band (a share of its own speed)
 var goal = null             # the objective it's been sent for (mission/objective.gd), or null for the castle / bottom line
 var aggro = null            # the unit attacking it that it has turned on
+var stalk := {}             # Shadowstalker: {prey, range, ambush} (see enemies_data.gd)
+var prey = null             # ...the support troop it's hunting
+var ambush_ready := true    # ...its first blow while unseen is still to come
+var sunder := {}            # Oathbreaker: {range, radius, wind, time, every} (see enemies_data.gd)
+var sunder_at := Vector2.INF   # ...where its rite will land (ringed on the ground as it winds)
+var sunder_wind := 0.0      # ...> 0 while it winds the rite
+var sunder_cd := 3.0
+var last_sundered := 0      # (for the tests) how many its last rite sundered
+# Phase 3 (scripts/enemies/foes3.gd):
+var dmg_k := 1.0            # the wave's damage multiplier it came with
+var burrow := {}            # Burrower: {dig_y, dig, speed, short, surface, dazed, caught, vuln, catch}
+var burrow_state := ""      # ...(see foes3.gd)
+var burrow_t := 0.0
+var burrow_to := Vector2.INF
+var under := false          # ...under the field: nothing can see or touch it
+var dig_trail: Array = []
+var handler := {}           # Beast Handler: {radius, every, bite, pace, scatter, beasts, seek}
+var handle_t := 0.0
+var mark_cd := 1.0
+var hunt_mark = null        # ...the troop it's set its beasts on (and, on a beast, the one it's after)
+var handled_t := 0.0        # a beast: > 0, in a handler's hand
+var handler_by = null
+var wild := {}              # ...its own ways, back when it's let go
+var scatter_t := 0.0        # ...its handler dead: scattered for a while
+var golem := {}             # Runestone Golem: {resist, blunt, open, exposed, quake}
+var quake_wind := 0.0
+var quake_cd := 2.0
+var runes_t := 0.0          # ...> 0, its runes laid open after a quake
+var last_quake := 0         # (for the tests) how many its last quake caught
+var siege := {}             # Siege Crew: {stand, build, range, every, flight, damage, castle, troop, splash, shots}
+var siege_state := ""
+var build_p := 0.0
+var engine_at := Vector2.ZERO
+var shots_left := 0
+var shot_cd := 0.0
+var arm_t := 0.0
+var shells: Array = []
+var siege_jolted := false
+# Elite modifiers (scripts/enemies/elites.gd, scripts/data/elites_data.gd):
+var elites: Array = []      # its elite traits ("berserk", "runebound", ...); none for most
+var rune_hp := 0.0          # Runebound: its shield of runes
+var rune_max := 0.0
+var rune_wait := 0.0        # ...till it starts coming back
+var command_t := 0.0        # Commander: its next call
+var commanded_t := 0.0      # > 0: under a commander's command
+var command_by = null
+var command_mark = null     # ...the troop the commander has set them on
+var drank_t := 0.0          # Vampiric: just drank (its sign shows)
+var drank := 0.0            # (for the tests) all it's drunk
+# Minibosses (scripts/enemies/minibosses.gd):
+var mini := {}              # its moves: type and numbers (enemies_data.gd)
+var mb_state := ""          # the move it's in ("howl", "stalk", "pounce", "hammer", "blight", "frost", "blink", "spent"...)
+var mb_t := 0.0
+var mb_total := 1.0
+var mb_at := Vector2.ZERO   # ...where it lands
+var mb_dir := Vector2.DOWN
+var mb_spots: Array = []
+var mb_cd := {}             # each move's time till it's ready
+var mb_mark = null          # the troop (or wall) it's set on
+var mb_hit := {}
+var mb_armor := 0.0         # the Iron Butcher's armour left
+var mb_exposed := 0.0       # ...> 0: open after his Hammerfall
+var mb_knelled: Array = []  # the Mourning Hand: the downed it's draining
+var mb_seen_arcane = null
+var mb_spent_at := 0
+var cast_n := 0             # spells it's begun (a cycle's place)
+var last_hits := 0          # (for the tests) how many its last ringed move caught
 var aggro_check := randf() * 0.3   # staggered, so a crowd doesn't all look around in the same frame
 var goal_check := 1.0             # when to ask the rules again for an objective (see rules.objective_only)
 
@@ -310,6 +397,19 @@ func setup(k: String, d: Dictionary, m, start: Vector2, hp_mult: float, dmg_mult
 	if not strafe.is_empty():
 		strafe = strafe.duplicate()
 		strafe["damage"] *= dmg_mult
+	if d.has("conceal"):
+		concealed = true
+		conceal_level = int(d["conceal"])
+	stalk = d.get("stalk", {})
+	sunder = d.get("sunder", {})
+	dmg_k = dmg_mult
+	burrow = d.get("burrow", {})
+	handler = d.get("handler", {})
+	golem = d.get("golem", {})
+	siege = d.get("siege", {})
+	mini = d.get("mini", {})
+	if not mini.is_empty():
+		Minibosses.setup(self)
 	gooey = d.get("gooey", false)
 	if gooey:
 		slimes_out += 1
@@ -346,6 +446,7 @@ func _process(delta: float) -> void:
 		return
 	if main.campaign:
 		main.credit = ""
+	main.credit_by = null
 	walking = false
 	fighting = false
 	if slow_timer > 0.0:
@@ -362,6 +463,12 @@ func _process(delta: float) -> void:
 	cd_timer = maxf(cd_timer - delta, 0.0)
 	root_timer = maxf(root_timer - delta, 0.0)
 	confuse_timer = maxf(confuse_timer - delta, 0.0)
+	if mark_t > 0.0 or hunt_t > 0.0 or caught_t > 0.0 or revealed_t > 0.0:
+		mark_t = maxf(mark_t - delta, 0.0)
+		mark_guide = mark_guide and mark_t > 0.0
+		hunt_t = maxf(hunt_t - delta, 0.0)
+		caught_t = maxf(caught_t - delta, 0.0)
+		revealed_t = maxf(revealed_t - delta, 0.0)
 	if last_foe_t > 0.0 or delay_cd > 0.0 or sever_cd > 0.0 or blackout_t > 0.0 or blackout_immune > 0.0 or fear_immune > 0.0 or pin_cd > 0.0:
 		last_foe_t = maxf(last_foe_t - delta, 0.0)
 		delay_cd = maxf(delay_cd - delta, 0.0)
@@ -383,6 +490,7 @@ func _process(delta: float) -> void:
 	if burn_timer > 0.0:
 		burn_timer -= delta
 		main.credit = burn_credit
+		main.credit_by = burn_by
 		take_damage(burn_dps * delta, false)
 		if dead:
 			return
@@ -390,11 +498,13 @@ func _process(delta: float) -> void:
 	if thorn_timer > 0.0:
 		thorn_timer -= delta
 		main.credit = thorn_credit
+		main.credit_by = thorn_by
 		take_damage(thorn_dps * delta, false)
 		if dead:
 			return
 	if decay_timer > 0.0:
 		main.credit = decay_credit
+		main.credit_by = decay_by
 		take_damage(decay_dps * delta, false, MAGIC)   # before the timer runs down, so a rot kill still counts
 		decay_timer -= delta
 		if dead:
@@ -416,11 +526,14 @@ func _process(delta: float) -> void:
 				worst = dose[0] * dose[1]
 				poison_stacks = dose[1]
 		main.credit = poison_credit
+		main.credit_by = poison_by
 		take_damage(worst * delta, false, ALCHEMY)
 		main.credit = ""
+		main.credit_by = null
 		if dead:
 			return
 	main.credit = ""
+	main.credit_by = null
 	if fuse >= 0.0:
 		# Lit: stands there fizzing, then goes off. Killing it first defuses it.
 		fuse -= delta
@@ -431,6 +544,18 @@ func _process(delta: float) -> void:
 		return
 	if cast_state != "" and (knock_timer > 0.0 or freeze_timer > 0.0 or stun_timer > 0.0 or confuse_timer > 0.0):
 		_break_cast()
+	if not burrow.is_empty() and burrow_state != "done" and Foes3.burrow_update(self, delta):
+		if not under:
+			_push_out()
+		queue_redraw()
+		return
+	if siege_state == "build":
+		var jolted := knock_timer > 0.0 or freeze_timer > 0.0 or stun_timer > 0.0
+		if jolted and not siege_jolted:
+			Foes3.setback(self, float(siege["build"]) * 0.4)
+		siege_jolted = jolted
+	if sunder_wind > 0.0 and (knock_timer > 0.0 or freeze_timer > 0.0 or stun_timer > 0.0 or confuse_timer > 0.0):
+		_break_sunder()
 	if rite != null and (knock_timer > 0.0 or freeze_timer > 0.0 or stun_timer > 0.0 or confuse_timer > 0.0):
 		main.effects.spawn_text(position + Vector2(0, -50), "Rite broken!", Color(0.8, 0.9, 1.0))
 		_end_rite(false)
@@ -461,6 +586,11 @@ func _process(delta: float) -> void:
 		return
 	if not mend.is_empty():
 		_mend_update(delta)
+	if not mini.is_empty() and confuse_timer <= 0.0 and Minibosses.update(self, delta):
+		_push_out()
+		progress = position.y
+		queue_redraw()
+		return
 	if not necro.is_empty() and not sieging and confuse_timer <= 0.0 and _necro_update(delta):
 		_push_out()
 		progress = position.y
@@ -468,6 +598,22 @@ func _process(delta: float) -> void:
 		return
 	cast_cd = maxf(cast_cd - delta, 0.0)
 	if not cast.is_empty() and not sieging and confuse_timer <= 0.0 and _cast_update(delta):
+		_push_out()
+		progress = position.y
+		queue_redraw()
+		return
+	if not golem.is_empty() and confuse_timer <= 0.0 and Foes3.golem_update(self, delta):
+		_push_out()
+		progress = position.y
+		queue_redraw()
+		return
+	if not siege.is_empty() and confuse_timer <= 0.0 and Foes3.siege_update(self, delta):
+		_push_out()
+		progress = position.y
+		queue_redraw()
+		return
+	sunder_cd = maxf(sunder_cd - delta, 0.0)
+	if not sunder.is_empty() and not sieging and confuse_timer <= 0.0 and _sunder_update(delta):
 		_push_out()
 		progress = position.y
 		queue_redraw()
@@ -499,15 +645,44 @@ func _process(delta: float) -> void:
 		progress = position.y
 		queue_redraw()
 		return
-	if gooey and not sieging:
+	if (gooey or hunter) and not sieging:
 		# Troops before the castle: it goes after the nearest one it can get at.
 		if aggro_check <= 0.0:
 			aggro_check = 0.3
-			aggro = _nearest_troop()
+			aggro = _nearest_troop(HUNT_SEEK if hunter else SLIME_SEEK)
 		elif aggro != null and (not is_instance_valid(aggro) or not aggro.is_active()):
 			aggro = null
+	elif handled_t > 0.0 and not sieging:
+		# In a handler's hand: after the troop it's marked, with the rest of the pack.
+		if aggro_check <= 0.0:
+			aggro_check = 0.3
+			aggro = hunt_mark if hunt_mark != null and is_instance_valid(hunt_mark) and hunt_mark.is_active() else _attacker()
+	elif not stalk.is_empty() and not sieging:
+		# Hunting a support troop behind the line; whoever strikes it meanwhile, it turns on
+		# only if there's no prey in reach.
+		if aggro_check <= 0.0:
+			aggro_check = 0.3
+			prey = _stalk_prey()
+			aggro = prey if prey != null else _attacker()
+		elif aggro != null and (not is_instance_valid(aggro) or not aggro.is_active()):
+			aggro = null
+			prey = null
+	elif not mini.is_empty() and Minibosses.mark(self) != null and not sieging:
+		# A miniboss set on something: the Hollowfang's quarry, the Butcher's wall.
+		if aggro_check <= 0.0:
+			aggro_check = 0.3
+			aggro = Minibosses.mark(self)
 	elif _set_on_castle():
 		aggro = null   # going for the castle, whatever's hitting it
+	elif aggro_check <= 0.0 and (commanded_t > 0.0 or Elites.has(self, "frenzied")):
+		# Frenzied: rushing the nearest troop it sees. Under command: after the commander's mark.
+		aggro_check = 0.3
+		aggro = Elites.frenzy_target(self) if Elites.has(self, "frenzied") else null
+		if aggro == null and commanded_t > 0.0 and command_mark != null and is_instance_valid(command_mark) and command_mark.is_active() \
+				and position.distance_to(command_mark.position) <= AGGRO_LEASH:
+			aggro = command_mark
+		if aggro == null:
+			aggro = _attacker()
 	elif aggro_check <= 0.0:
 		aggro_check = 0.3
 		aggro = _attacker()
@@ -563,7 +738,15 @@ func _process(delta: float) -> void:
 			cd_timer = _attack_cd()
 			lunge = 0.15
 			if cleave.is_empty():
-				_hurt(blocker, damage * _hit_mult())
+				var hit := damage * _hit_mult()
+				if not stalk.is_empty() and ambush_ready and blocker == prey:
+					# The pounce: its first blow on the prey it stalked lands hard (seen now).
+					hit *= float(stalk["ambush"])
+					main.effects.spawn_text(position + Vector2(0, -30), "Ambush!", Color(0.8, 0.5, 1.0))
+				if not stalk.is_empty():
+					ambush_ready = false
+					main.detection.struck(self)
+				_hurt(blocker, hit)
 				if not goo.is_empty() and blocker.is_active():
 					blocker.apply_goo(goo["slow"], goo["time"])
 			else:
@@ -653,12 +836,14 @@ func _process(delta: float) -> void:
 
 ## How hard its blows land: less weakened, more when the Marshal's banner drives it on.
 func _hit_mult() -> float:
-	return (1.0 - weaken) * (1.0 + rally_dmg if rally > 0.0 else 1.0) * (1.0 + float(pack["per"]) * pack_n if not pack.is_empty() else 1.0)
+	return (Elites.hit_mult(self) if not elites.is_empty() or commanded_t > 0.0 else 1.0) * (1.0 - weaken) * (1.0 + rally_dmg if rally > 0.0 else 1.0) * (1.0 + float(pack["per"]) * pack_n if not pack.is_empty() else 1.0)
 
 
 ## Its time between blows: quicker with its pack round it.
 func _attack_cd() -> float:
 	var cd := attack_cd / (1.0 + float(pack["per"]) * 0.5 * pack_n) if not pack.is_empty() else attack_cd
+	if not elites.is_empty():
+		cd *= Elites.rate_mult(self)
 	return cd / (1.0 + driven_rate) if driven > 0.0 else cd
 
 
@@ -669,6 +854,14 @@ func _pace() -> float:
 	var k := 1.0
 	if not pack.is_empty():
 		k = 1.0 + float(pack["speed"]) * pack_n if pack_n > 0 else 1.0 - float(pack["alone"])
+	if handled_t > 0.0 or scatter_t > 0.0:
+		k *= Foes3.handled_pace(self)
+	if not elites.is_empty() or commanded_t > 0.0:
+		k *= Elites.pace_mult(self)
+	if mb_state == "stalk":
+		k *= Minibosses.hollowfang_pace(self)
+	if main.terrain.visible:
+		k *= main.terrain.pace_k(self)   # (corrupted ground: quicker)
 	if driven > 0.0:
 		k *= 1.0 + driven_speed
 	if not drum.is_empty() and drum_ahead == 0 and position.y > 60.0:
@@ -711,6 +904,13 @@ func _shield_cut() -> float:
 
 ## Every frame: counting its pack, keeping with its flock, a Troll's wounds closing.
 func _roster_upkeep(delta: float) -> void:
+	if not elites.is_empty() or commanded_t > 0.0:
+		Elites.tick(self, delta)
+		drank_t = maxf(drank_t - delta, 0.0)
+	if not handler.is_empty():
+		Foes3.handler_update(self, delta)
+	if handled_t > 0.0 or scatter_t > 0.0:
+		Foes3.handled_tick(self, delta)
 	if not pack.is_empty():
 		pack_t -= delta
 		if pack_t <= 0.0:
@@ -720,7 +920,7 @@ func _roster_upkeep(delta: float) -> void:
 			for e in main.battlefield.enemies_near(position, r):
 				if e != self and e.kind == kind and not e.dead and position.distance_to(e.position) <= r:
 					n += 1
-			pack_n = mini(n, int(pack["max"]))
+			pack_n = 0 if scatter_t > 0.0 else mini(n, int(pack["max"]))
 	if flying and breath.is_empty():
 		flock_t -= delta
 		if flock_t <= 0.0:
@@ -782,6 +982,75 @@ func _break_cast() -> void:
 	cast_cd = maxf(cast_cd, 1.5)
 
 
+## Oathbreaker: with its rite ready and something worth cutting in reach, it stands and rings
+## the spot (the telegraph); when the wind's done, the rite lands on whoever's in the ring.
+## Returns true while it's winding (it does nothing else then).
+func _sunder_update(delta: float) -> bool:
+	if sunder_wind > 0.0:
+		sunder_wind -= delta
+		fighting = true
+		if sunder_wind <= 0.0:
+			sunder_wind = 0.0
+			_sunder_lands()
+		return true
+	if sunder_cd > 0.0 or blackout_t > 0.0:
+		return false
+	var spot := _sunder_spot()
+	if spot == Vector2.INF:
+		return false
+	sunder_at = spot
+	sunder_wind = float(sunder["wind"])
+	fighting = true
+	lunge_dir = position.direction_to(spot)
+	if absf(lunge_dir.x) > 0.2:
+		flip = signf(lunge_dir.x)
+	main.effects.sfx("spell", 0.6)
+	return true
+
+
+## Where its rite would cut most: centred on one of the troops in reach, the ring holding the
+## most troops with something to cut (lent buffs, a ward, a heal over time) and not sundered
+## or just over it. INF if there's nothing there to cut.
+func _sunder_spot() -> Vector2:
+	var r: float = sunder["range"]
+	var rad: float = sunder["radius"]
+	var best := Vector2.INF
+	var best_n := 0
+	for w in main.battlefield.warriors_near(position, r + 20.0):
+		if not w.is_active() or w.sheltered() or w.unmanned_tower() or position.distance_to(w.position) > r or w.unseen_by(self, r):
+			continue
+		var n := 0
+		for x in main.battlefield.warriors_near(w.position, rad + 20.0):
+			if x.is_active() and not x.sheltered() and x.position.distance_to(w.position) <= rad and x.sunder_open() and x.upheld():
+				n += 1
+		if n > best_n:
+			best_n = n
+			best = w.position
+	return best
+
+
+func _sunder_lands() -> void:
+	var rad: float = sunder["radius"]
+	var n := 0
+	for w in main.battlefield.warriors_near(sunder_at, rad + 20.0):
+		if not w.sheltered() and w.position.distance_to(sunder_at) <= rad and w.sunder_for(float(sunder["time"])):
+			n += 1
+	last_sundered = n
+	sunder_cd = float(sunder["every"])
+	lunge = 0.15
+	main.effects.spawn_burst(sunder_at, rad, Color(0.7, 0.25, 0.75))
+	main.effects.spawn_text(sunder_at + Vector2(0, -30), "Sundered!", Color(0.85, 0.5, 0.95))
+	main.effects.sfx("beam", 0.6)
+	sunder_at = Vector2.INF
+
+
+func _break_sunder() -> void:
+	main.effects.spawn_text(position + Vector2(0, -40), "Interrupted!", Color(0.8, 0.9, 1.0))
+	sunder_wind = 0.0
+	sunder_at = Vector2.INF
+	sunder_cd = maxf(sunder_cd, 2.0)
+
+
 ## Horde Mage: when a troop of yours comes within reach, it stands and charges a spell (one of
 ## lightning, fire and arcane, chosen once as the charge starts, its colour showing at the
 ## staff), then lets it go; then a cooldown. A stun, freeze or knock while it's charging
@@ -808,10 +1077,14 @@ func _cast_update(delta: float) -> bool:
 	lunge_dir = position.direction_to(near.position)
 	if absf(lunge_dir.x) > 0.2:
 		flip = signf(lunge_dir.x)
-	if cast_cd > 0.0 or blackout_t > 0.0 or _cast_nearest(position, r, {}) == null:
+	if cast_cd > 0.0 or blackout_t > 0.0 or _cast_nearest(position, r, {}) == null or (main.terrain.visible and main.terrain.null_at(position)):
 		return true   # (stands its ground, out of reach, while it gathers itself; or blacked out)
 	var spells: Array = cast.get("spells", SPELLS)
-	cast_spell = spells[randi() % spells.size()]   # (once, as the charge begins: no changing its mind)
+	if cast.has("cycle"):
+		cast_spell = cast["cycle"][cast_n % (cast["cycle"] as Array).size()]   # (the Forsaken Magister: in turn)
+	else:
+		cast_spell = spells[randi() % spells.size()]   # (once, as the charge begins: no changing its mind)
+	cast_n += 1
 	cast_state = "charge"
 	cast_left = float(cast["charge"])
 	main.effects.sfx("spell", {"lightning": 1.3, "fire": 0.8, "arcane": 1.0}[cast_spell])
@@ -930,7 +1203,7 @@ func _flame(delta: float) -> void:
 				continue
 			var off: Vector2 = w.position - position
 			if off.length() - w.RADIUS <= reach and absf(flame_dir.angle_to(off)) <= float(sp["arc"]):
-				_hurt(w, float(sp["dps"]) * tick * _hit_mult())
+				_hurt_area(w, float(sp["dps"]) * tick * _hit_mult())
 	queue_redraw()
 	if flame_left <= 0.0:
 		cast_state = ""
@@ -975,8 +1248,8 @@ func _necro_update(delta: float) -> bool:
 		var best = null
 		var best_score := -1.0
 		for rec in (main.fallen if blackout_t <= 0.0 else []):
-			if rec["claimed"] != null or position.distance_to(rec["at"]) > reach:
-				continue
+			if rec["claimed"] != null or position.distance_to(rec["at"]) > reach or main.beacons.hallowed(rec["at"]):
+				continue   # (the Eternal Flame's light: hallowed ground)
 			var t := rite_time(rec)
 			if rec["left"] < t + 1.0:
 				continue   # (it would be gone before the rite was done)
@@ -1158,7 +1431,7 @@ func _strafe_update(delta: float) -> bool:
 			if w.is_active() and not w.sheltered() and not strafe_hit.has(w) and position.distance_to(w.position) <= wd + w.RADIUS:
 				strafe_hit[w] = true
 				main.heavy_key = windup_key
-				_hurt(w, float(strafe["damage"]) * _hit_mult())
+				_hurt_area(w, float(strafe["damage"]) * _hit_mult())
 				main.heavy_key = 0
 		strafe_fx -= delta
 		if strafe_fx <= 0.0:
@@ -1214,8 +1487,19 @@ func _hurt(w, amount: float) -> void:
 	last_foe = w
 	last_foe_t = BUSY_TIME
 	main.hurt_by = self
+	var before: float = w.hp
 	w.take_damage(amount)
 	main.hurt_by = null
+	if not elites.is_empty():
+		Elites.on_dealt(self, before - w.hp)
+
+
+## A blow that catches everyone round it (a stomp, a blast, breath): told as an area attack
+## (a Skirmish Line takes less of it, a packed Defensive Square more).
+func _hurt_area(w, amount: float) -> void:
+	main.hit_area = true
+	_hurt(w, amount)
+	main.hit_area = false
 
 
 func _new_windup() -> void:
@@ -1285,11 +1569,15 @@ func _boss_update(delta: float) -> void:
 ## The slam itself, once its warning's run out.
 func _stomp_lands() -> void:
 	var r: float = stomp["radius"]
+	if not mini.is_empty():
+		Minibosses.on_stomp(self)   # (the Pale Colossus: the ice round it cracks)
+	if main.terrain.visible:
+		main.terrain.on_stomp(self)   # (towers shake, powder goes up)
 	main.effects.sfx("stomp")
 	lunge = 0.15
 	for w in main.battlefield.get_warriors().filter(func(x): return x.is_active() and position.distance_to(x.position) <= r + x.RADIUS):
 		main.heavy_key = windup_key
-		_hurt(w, stomp["damage"])
+		_hurt_area(w, stomp["damage"])
 		var away: Vector2 = position.direction_to(w.position) if w.position != position else Vector2.DOWN
 		w.shove(away * stomp.get("push", 0.0), stomp.get("stun", 0.0))
 		main.heavy_key = 0
@@ -1532,7 +1820,7 @@ func _breathe(delta: float) -> void:
 	var at: Vector2 = best.position
 	for w in main.battlefield.get_warriors():
 		if w.is_active() and not w.sheltered() and w.position.distance_to(at) <= breath["radius"] + w.RADIUS:
-			_hurt(w, breath["damage"] * _hit_mult())
+			_hurt_area(w, breath["damage"] * _hit_mult())
 	lunge_dir = position.direction_to(at)
 	lunge = 0.15
 	main.effects.spawn_flame(position + Vector2(0, -FLY_HEIGHT), at)
@@ -1684,9 +1972,22 @@ func _chase_dir(to: Vector2, delta: float) -> Vector2:
 
 
 ## Slime: the nearest of your troops (not emplacements or walls) it can get at.
-func _nearest_troop():
+## Shadowstalker: the nearest support troop (its stalk's prey kinds) within its range.
+func _stalk_prey():
 	var best = null
-	var best_d := SLIME_SEEK
+	var best_d: float = float(stalk["range"])
+	for w in main.battlefield.warriors_near(position, best_d):
+		if w.kind in stalk["prey"] and w.is_active() and not w.sheltered() and w.build_left <= 0.0:
+			var d := position.distance_to(w.position)
+			if d < best_d:
+				best_d = d
+				best = w
+	return best
+
+
+func _nearest_troop(seek := SLIME_SEEK):
+	var best = null
+	var best_d := seek
 	for w in main.battlefield.get_warriors():
 		if not w.is_active() or w.is_emplacement():
 			continue
@@ -1741,7 +2042,7 @@ func _explode() -> void:
 		if w.is_active() and not w.sheltered() and position.distance_to(w.position) <= r + w.RADIUS:
 			var was_up: bool = w.is_active()
 			main.heavy_key = windup_key
-			_hurt(w, bomb["wall"] if w.data.get("emplacement", false) else bomb["units"])   # (an emplacement takes it like a wall)
+			_hurt_area(w, bomb["wall"] if w.data.get("emplacement", false) else bomb["units"])   # (an emplacement takes it like a wall)
 			main.heavy_key = 0
 			if was_up and not w.is_active() and w.data.get("emplacement", false):
 				main.sap_wrecks.append([w.kind, w.spent])   # (for the balance bots: what Sappers cost the player)
@@ -1917,6 +2218,8 @@ func _find_blocker():
 	for w in main.battlefield.warriors_near(position, radius + REACH + 24.0):
 		if not w.is_active() or w.sheltered() or w.unmanned_tower() or w.slips_past(self):
 			continue   # (an Assassin stalking another slips by: it isn't stopped to fight)
+		if prey != null and w != prey and revealed_t <= 0.0:
+			continue   # (a Shadowstalker unseen slips past the line to its prey)
 		var d: float = position.distance_to(w.position) - radius - w.RADIUS
 		if d <= REACH and d < best_d:
 			best_d = d
@@ -1927,6 +2230,8 @@ func _find_blocker():
 # Keep enemies from overlapping each other or walking through warriors.
 ## Flyers only bump into other flyers.
 func _push_out() -> void:
+	if under:
+		return
 	if not flying and not boss:   # nothing shoves the Ogre King around; others make way
 		for w in main.battlefield.warriors_near(position, radius + 24.0):
 			if w.is_active() and not w.sheltered():
@@ -1975,8 +2280,18 @@ func _push_from(p: Vector2, min_d: float, share: float) -> void:
 
 
 func take_damage(amount: float, show_hit := true, school := PHYSICAL) -> void:
-	if dead:
-		return
+	if dead or under:
+		return   # (a Burrower under the field: nothing reaches it)
+	if not elites.is_empty():
+		amount = Elites.on_taken(self, amount, show_hit)
+	if not mini.is_empty():
+		amount = Minibosses.damage_mult(self, amount, school)
+	if not golem.is_empty():
+		amount *= Foes3.golem_mult(self, school, show_hit)
+	if not burrow.is_empty():
+		amount *= 1.0 + Foes3.burrow_vuln(self)
+	if siege_state == "build" and show_hit and amount > 0.0:
+		Foes3.setback(self, float(siege["setback"]))
 	idle_shots = 0   # (being hit back: it isn't shooting at nothing)
 	if amount > 0.0:
 		unhurt = 0.0   # (a Troll's wounds stop closing)
@@ -1987,6 +2302,10 @@ func take_damage(amount: float, show_hit := true, school := PHYSICAL) -> void:
 			block_note = 0.6
 			main.effects.spawn_text(position + Vector2(0, -30), "Blocked", Color(0.8, 0.85, 0.95))
 			main.effects.sfx("hit", 1.7)
+	if amount > 0.0:
+		amount = main.interactions.react_hit(self, amount, school)   # (synergies between troops: game/interactions.gd)
+		if concealed and show_hit:
+			main.detection.struck(self)   # (a hidden foe that's hit is found)
 	if not banner.is_empty():
 		recent_hurt += amount   # (a hard enough beating knocks his banner down)
 	if gooey:
@@ -2003,16 +2322,22 @@ func take_damage(amount: float, show_hit := true, school := PHYSICAL) -> void:
 		brittle_t = 0.0   # (the next real hit, anyone's, breaks it: damage over time doesn't)
 		brittle_cd = float(brittle_fx.get("every", 2.0))
 		broke_t = float(shatter_fx.get("window", 1.0))
+	var real := minf(maxf(hp - hp_floor, 0.0), amount * (1.0 + vuln + corrode + (confuse_vuln if confuse_timer > 0.0 else 0.0)))
 	if main.campaign:
-		main.missions.earn_xp(main.credit, minf(maxf(hp - hp_floor, 0.0), amount * (1.0 + vuln + corrode + (confuse_vuln if confuse_timer > 0.0 else 0.0))))
+		main.missions.earn_xp(main.credit, real)
+	if main.credit_by != null:
+		main.service.on_damage(main.credit_by, real, self)   # (veterancy: only what it really took off)
 	hp -= amount * (1.0 + vuln + corrode + (confuse_vuln if confuse_timer > 0.0 else 0.0))
 	if breaks and hp > 0.0:
 		var by: String = main.credit
+		var by_unit = main.credit_by
 		main.credit = brittle_by
+		main.credit_by = brittle_unit
 		_breaking = true
 		take_damage(float(brittle_fx.get("bonus", 0.0)), false, ICE)
 		_breaking = false
 		main.credit = by
+		main.credit_by = by_unit
 		main.effects.spawn_burst(position + Vector2(0, -radius * 0.6), 12.0, Color(0.8, 0.97, 1.0))
 		if dead:
 			return
@@ -2034,8 +2359,13 @@ func take_damage(amount: float, show_hit := true, school := PHYSICAL) -> void:
 		return
 	if hp <= 0.0:
 		dead = true
+		if main.credit_by != null:
+			main.service.on_kill(main.credit_by, self)
+			main.interactions.on_kill(main.credit_by, self, show_hit)
 		if not shatter_fx.is_empty() and (brittle_t > 0.0 or broke_t > 0.0 or _breaking):
-			main.battlefield.shatter.call_deferred(position, shatter_fx, brittle_fx, brittle_gen if main.battlefield.shatter_depth == 0 else 1, brittle_by)
+			main.battlefield.shatter.call_deferred(position, shatter_fx, brittle_fx, brittle_gen if main.battlefield.shatter_depth == 0 else 1, brittle_by, brittle_unit)
+		if not elites.is_empty():
+			Elites.on_death(self)
 		died.emit(self)
 		queue_free()
 
@@ -2119,6 +2449,9 @@ func sever() -> bool:
 func apply_blackout(t: float, immune: float) -> void:
 	if blackout_immune > 0.0:
 		return
+	if Elites.has(self, "unyielding"):
+		Elites.shrug(self)
+		return
 	var d := t * (cc_mult if cc_mult < 1.0 else 1.0) * (0.5 if boss else 1.0)
 	blackout_t = maxf(blackout_t, d)
 	blackout_immune = d + immune
@@ -2138,6 +2471,9 @@ func falter(t: float) -> void:
 func pin(t: float) -> void:
 	if pin_cd > 0.0:
 		return
+	if Elites.has(self, "unyielding"):
+		Elites.shrug(self)
+		return
 	pin_cd = PIN_AGAIN
 	if boss or tier >= 4 or radius >= 20.0 or knock_mult < 0.5:
 		apply_slow(0.4, t)
@@ -2148,6 +2484,8 @@ func pin(t: float) -> void:
 ## Brittle (a Frost Witch's Shattercraft): till the next hit on it, or `fx.time` s. Not
 ## again while it's just been broken (bonus once per `fx.every` s).
 func apply_brittle(fx: Dictionary, shat: Dictionary, gen: int, by: String) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "brittle")   # (veterancy; once a while per soldier and foe)
 	if dead or brittle_cd > 0.0 or fx.is_empty():
 		return
 	if brittle_t > 0.0 and gen > brittle_gen:
@@ -2157,22 +2495,30 @@ func apply_brittle(fx: Dictionary, shat: Dictionary, gen: int, by: String) -> vo
 	shatter_fx = shat
 	brittle_gen = gen
 	brittle_by = by
+	brittle_unit = main.credit_by
 
 
 ## Burning keeps the strongest burn and refreshes its duration.
 func apply_burn(dps: float, duration: float) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "burn")   # (veterancy; once a while per soldier and foe)
 	if burn_timer <= 0.0 or dps >= burn_dps:
 		burn_credit = main.credit
+		burn_by = main.credit_by
 	if burn_timer <= 0.0:
 		burn_dps = 0.0
 	burn_dps = maxf(burn_dps, dps)
 	burn_timer = maxf(burn_timer, duration)
+	main.interactions.react_burn(self)   # (Ignition: fire on poison)
 
 
 ## Each dose adds a stack (up to max_stacks) to the poison from that Alchemist.
 ## Poisons from different Alchemists don't add up: only the worst one hurts.
 func apply_poison(dps: float, duration: float, max_stacks: int, source: int) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "poison")   # (veterancy; once a while per soldier and foe)
 	poison_credit = main.credit
+	poison_by = main.credit_by
 	var dose: Array = poisons.get(source, [dps, 0, 0.0])
 	dose[0] = maxf(dose[0], dps)
 	dose[1] = mini(dose[1] + 1, maxi(max_stacks, dose[1]))
@@ -2186,8 +2532,12 @@ func apply_corrode(amount: float, duration: float) -> void:
 
 
 func apply_stun(duration: float) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "stun")   # (veterancy; once a while per soldier and foe)
 	duration *= cc_mult
 	stun_timer = maxf(stun_timer, duration)
+	if not elites.is_empty():
+		Elites.shrug(self)
 
 
 ## Pushes the enemy along `push` (its length is the distance) over a fifth of a second.
@@ -2197,16 +2547,25 @@ func apply_knockback(push: Vector2) -> void:
 	push *= knock_mult
 	knock_timer = 0.2
 	knock_velocity = push / knock_timer
+	if main.terrain.visible:
+		main.terrain.on_knock(self, push)   # (on the steps: a tumble; at a chasm's edge: over)
 
 
 func apply_freeze(duration: float) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "freeze")   # (veterancy; once a while per soldier and foe)
+	main.interactions.react_freeze(self)   # (Thermal Shock: freezing a burning foe)
 	duration *= cc_mult
 	freeze_timer = maxf(freeze_timer, duration)
 	ice_over()
+	if main.terrain.visible:
+		main.terrain.douse(position)   # (frost puts burning grass out)
 
 
 ## Bard Discord song: refreshed while the enemy stays in earshot.
 func apply_discord(v: float, w: float, slow: float, duration: float) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "discord")   # (veterancy; once a while per soldier and foe)
 	vuln = maxf(vuln, v)
 	weaken = maxf(weaken, w)
 	discord_slow = maxf(discord_slow, slow)
@@ -2214,11 +2573,15 @@ func apply_discord(v: float, w: float, slow: float, duration: float) -> void:
 
 
 func apply_root(duration: float) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "root")   # (veterancy; once a while per soldier and foe)
 	duration *= cc_mult
 	root_timer = maxf(root_timer, duration)
 
 
 func apply_confuse(duration: float, extra_vuln := 0.0) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "confuse")   # (veterancy; once a while per soldier and foe)
 	duration *= cc_mult
 	if confuse_timer <= 0.0:
 		confuse_vuln = 0.0
@@ -2228,16 +2591,20 @@ func apply_confuse(duration: float, extra_vuln := 0.0) -> void:
 
 ## Necromancy rot: the strongest rot counts, and it remembers whose it is.
 func apply_decay(dps: float, duration: float, source: int) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "decay")   # (veterancy; once a while per soldier and foe)
 	if decay_timer <= 0.0 or dps >= decay_dps:
 		decay_dps = dps
 		decay_source = source
 		decay_credit = main.credit
+		decay_by = main.credit_by
 	decay_timer = maxf(decay_timer, duration)
 
 
 ## Thornwild: thorny plants and vines.
 func apply_thorns(dps: float, duration: float) -> void:
 	thorn_credit = main.credit
+	thorn_by = main.credit_by
 	if thorn_timer <= 0.0:
 		thorn_dps = 0.0
 	thorn_dps = maxf(thorn_dps, dps)
@@ -2250,6 +2617,8 @@ func charge(duration: float) -> void:
 
 
 func apply_slow(strength: float, duration: float) -> void:
+	if main.credit_by != null and not dead:
+		main.service.on_status(self, "slow")   # (veterancy; once a while per soldier and foe)
 	slow_factor = minf(slow_factor, 1.0 - strength)
 	slow_timer = maxf(slow_timer, duration)
 
@@ -2285,20 +2654,25 @@ func _gait() -> Array:
 		"wolf":
 			# A gallop: rocking nose-down, tail-down, stretching out with each bound.
 			return [Vector2(0, -3.0 * up * k), cos(ph) * 0.13, Vector2(1.0 + 0.06 * up, 1.0 - 0.04 * up)]
-		"troll", "ogre_king", "warlord", "ash_marshal", "orc", "ogre":
+		"troll", "ogre_king", "warlord", "ash_marshal", "orc", "ogre", "runestone_golem", "iron_butcher", "pale_colossus":
 			# A heavy tread: rolling from foot to foot, sinking into each footfall.
 			return [Vector2(0, -1.5 * pace * k), side * 0.09, Vector2(1.0 + 0.05 * (1.0 - pace), 1.0 - 0.05 * (1.0 - pace))]
 		"skeleton", "skeleton_archer":
 			# A clattering shamble, bones rattling.
 			return [Vector2(sin(bob * 9.0) * 0.7, -2.0 * pace * k), side * 0.05 + sin(bob * 7.0) * 0.03, Vector2.ONE]
-		"goblin", "sapper", "shieldbearer", "drummer", "boltflinger", "warmage", "gravebinder":
+		"goblin", "sapper", "shieldbearer", "drummer", "boltflinger", "warmage", "gravebinder", "shadowstalker", "oathbreaker", "burrower", "beast_handler", "siege_crew":
 			# A scurry: quick, hunched, bouncing high.
 			return [Vector2(0, -3.2 * pace * k), side * 0.11, Vector2(1.0 + 0.04 * (1.0 - pace), 1.0 - 0.06 * (1.0 - pace))]
 	return [Vector2(0, -2.5 * pace * k), side * 0.06, Vector2.ONE]
 
 
 func _draw() -> void:
+	if under:
+		Foes3.draw_mound(self)   # (only the churned earth over it shows)
+		return
 	_draw_sap_mark()
+	if not siege.is_empty():
+		Foes3.draw_siege(self)
 	if stomp_wind > 0.0:
 		# The slam's warning: its reach on the ground, filling as it comes.
 		var r: float = stomp["radius"]
@@ -2490,6 +2864,27 @@ func _draw() -> void:
 			var col := Color(0.4, 1.0, 0.45, 0.9 * (1.0 - k2))
 			draw_texture_rect(Sprites.white(), Rect2(p2 - Vector2(3, 1), Vector2(6, 2)), false, col)
 			draw_texture_rect(Sprites.white(), Rect2(p2 - Vector2(1, 3), Vector2(2, 6)), false, col)
+	if not golem.is_empty():
+		Foes3.draw_golem(self, feet, size)
+	if not elites.is_empty() or commanded_t > 0.0:
+		Elites.draw(self, feet, size)
+	if not mini.is_empty():
+		Minibosses.draw(self, feet, size)
+	if sunder_wind > 0.0:
+		# Winding its rite: the ring it'll land in marked on the ground, closing round as it
+		# comes; a broken ring of violet at its staff's head.
+		var k := 1.0 - sunder_wind / float(sunder["wind"])
+		var rad: float = sunder["radius"]
+		var c := sunder_at - position
+		var col := Color(0.82, 0.35, 0.9)
+		draw_circle(c, rad, Color(0.45, 0.1, 0.45, 0.08 + 0.14 * k))
+		draw_arc(c, rad, 0.0, TAU, 48, Color(col, 0.3), 1.0)
+		draw_arc(c, rad, -PI / 2.0, -PI / 2.0 + TAU * k, 48, Color(col, 0.9), 2.5)
+		for i in 4:   # four runes walking the ring
+			var p := c + Vector2.from_angle(life_t * 1.5 + i * TAU / 4.0) * rad
+			draw_texture_rect(Sprites.white(), Rect2(p - Vector2(2, 2), Vector2(4, 4)), false, Color(col, 0.5 + 0.5 * k))
+		var orb := Vector2(size.x * 0.4 * flip, feet - size.y * 0.95)
+		draw_arc(orb, 4.0 + 3.0 * k, 0.6, TAU - 0.2, 10, Color(col, 0.9), 2.0)
 	if cast_state == "charge":
 		# Charging: its spell's colour gathering at the staff's head, a ring of it on the ground.
 		var col: Color = SPELL_COLORS[cast_spell]

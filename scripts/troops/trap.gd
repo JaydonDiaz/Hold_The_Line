@@ -16,12 +16,14 @@ var poison := {}    # with Alchemical Mines: the flasks' poison and acid come al
 var corrode := {}
 var source := 0     # instance id of the Alchemist that laid it (its poison doesn't stack with others')
 var credit := ""    # campaign XP: the unit kind that laid it
+var credit_by = null   # ...and the soldier (veterancy)
 var t := 0.0
 
 
 func _process(delta: float) -> void:
 	if main.campaign:
 		main.credit = credit
+	main.credit_by = credit_by
 	t += delta
 	queue_redraw()
 	if t < ARM_TIME:
@@ -33,6 +35,13 @@ func _process(delta: float) -> void:
 
 
 func _explode() -> void:
+	if is_queued_for_deletion():
+		return
+	var layer = instance_from_id(source) if is_instance_id_valid(source) else null
+	if layer != null and not layer.synergy.is_empty():
+		main.interactions.fire(layer, "trap", null, {"at": position, "trap": self})
+	if main.terrain.visible:
+		main.terrain.blast(position, radius, "explosive", damage)
 	for e in main.battlefield.get_enemies():
 		if e.flying or e.position.distance_to(position) > radius + e.radius:
 			continue

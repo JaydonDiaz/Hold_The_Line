@@ -167,6 +167,8 @@ func setup(m, d: Dictionary) -> void:
 	cargo = str(d.get("cargo", ""))
 	if kind == "exchange":
 		RADIUS = 38.0   # (a grand building)
+	if kind == "gate":
+		RADIUS = 30.0   # (a gatehouse in a layer of the walls: Siege Defense)
 	if kind == "civilian":
 		RADIUS = 12.0
 		variant = int(d.get("variant", 0))
@@ -222,6 +224,7 @@ func take_damage(amount: float) -> void:
 	if dead or amount <= 0.0 or main.game_over or kind == "zone" or kind == "line" or arrived:
 		return
 	hp -= amount
+	main.events.emit("objective_hit", {"objective": self, "amount": amount})
 	var src: String = main.dmg_src if main.dmg_src != "" else "other"
 	main.obj_hits[src] = main.obj_hits.get(src, 0.0) + minf(amount, hp + amount)
 	hit = 0.2
@@ -373,6 +376,8 @@ func _draw_body() -> void:
 			_draw_exchange()
 		"spire":
 			_draw_spire()
+		"gate":
+			_draw_gate()
 		_:
 			_draw_workshop()
 	cv.draw_set_transform(Vector2.ZERO)
@@ -404,6 +409,8 @@ func _top() -> float:
 			return -100.0
 		"spire":
 			return -112.0
+		"gate":
+			return -84.0
 	return -62.0
 
 
@@ -862,6 +869,38 @@ func _draw_line() -> void:
 		cv.draw_rect(Rect2(x - position.x, -6, 3, 8), Color(0.5, 0.34, 0.2, 0.8))
 		cv.draw_rect(Rect2(x - position.x, -8, 3, 2), Color(0.85, 0.75, 0.4, 0.9))
 	cv.draw_string(ThemeDB.fallback_font, Vector2(8 - position.x, -12), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 0.95, 0.8, 0.9))
+
+
+## A gatehouse in a ring of the walls (Siege Defense): two squat towers of dressed stone
+## with crenels, an arch between them and its oak doors, barred with iron; cracks open in the
+## stone as it's battered.
+func _draw_gate() -> void:
+	var stone := Color(0.7, 0.67, 0.6)
+	var shade := Color(0.55, 0.52, 0.47)
+	var oak := Color(0.5, 0.33, 0.18)
+	for side in [-1, 1]:
+		var x: float = -10.0 if side < 0 else 4.0
+		_b(x - 1, -24, 8, 25, OUTLINE)
+		_b(x, -23, 6, 23, stone if side < 0 else shade)
+		for c in 3:
+			_b(x - 1 + c * 3, -27, 2, 3, OUTLINE)
+			_b(x + c * 3, -26, 1, 2, stone)
+		_b(x + 2, -18, 2, 3, OUTLINE)   # an arrow slit
+	_b(-4, -18, 8, 19, OUTLINE)
+	_b(-4, -20, 8, 3, stone.darkened(0.1))
+	_b(-3, -16, 6, 16, oak)
+	_b(-3, -16, 6, 1, oak.lightened(0.2))
+	_b(0, -16, 1, 16, OUTLINE)
+	for y in [-12, -5]:
+		_b(-3, y, 6, 1, Color(0.32, 0.32, 0.36))
+	var worn := 1.0 - hp / maxf(max_hp, 1.0)
+	if worn > 0.33:
+		_b(-8, -14, 1, 4, OUTLINE)
+		_b(-7, -11, 1, 3, OUTLINE)
+	if worn > 0.66:
+		_b(6, -20, 1, 5, OUTLINE)
+		_b(7, -16, 1, 3, OUTLINE)
+		_b(-2, -9, 2, 1, OUTLINE)
 
 
 func _draw_rubble() -> void:

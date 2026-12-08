@@ -23,6 +23,12 @@ func _init(m: Main) -> void:
 ## wave a tap on open ground with troops selected sends them there (what right-click
 ## does), and a tap on the selected troop lets it go.
 func pointer_down(p: Vector2, button: int, shift := false, touch := false) -> void:
+	if main.alliance.aiming != "":
+		if button == MOUSE_BUTTON_LEFT:
+			main.alliance.aim_click(p)
+		elif button == MOUSE_BUTTON_RIGHT:
+			main.alliance.aiming = ""
+		return
 	if main.powers.aiming != "":
 		if button == MOUSE_BUTTON_LEFT:
 			main.powers.aim_click(p)
@@ -31,6 +37,8 @@ func pointer_down(p: Vector2, button: int, shift := false, touch := false) -> vo
 		return
 	if main.bells.active() and button == MOUSE_BUTTON_LEFT and main.placing_type == "" and main.bells.click(p):
 		return   # a temple bell, rung
+	if main.terrain.visible and button == MOUSE_BUTTON_LEFT and main.placing_type == "" and main.terrain.click(p):
+		return   # a lever, a winch, a brazier, charges (regional terrain)
 	if button == MOUSE_BUTTON_LEFT and main.placing_type == "" and main.rules.click(p):
 		return   # the battle's own (a way on's arrow, in the castle)
 	if not main.area_pick.is_empty():
@@ -40,6 +48,9 @@ func pointer_down(p: Vector2, button: int, shift := false, touch := false) -> vo
 		else:
 			main.area_pick = []
 			main.area_start = null
+		return
+	if main.orders.pick_mode != "":
+		main.orders.pick_at(p, button == MOUSE_BUTTON_LEFT)   # (an order waiting for its click: an enemy, a troop, a spot)
 		return
 	if not main.ward_pick.is_empty():
 		# Healers waiting to be told who to stay with: that troop (anything else cancels).
@@ -114,6 +125,18 @@ func _order_at(p: Vector2) -> void:
 func _key(event: InputEventKey) -> void:
 	match event.keycode:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+			# With Ctrl (or Cmd): make the selection that control group; Ctrl+Shift: add to it;
+			# Alt: take it out; Shift: select the group (twice quickly: send its reserves in).
+			var n: int = event.keycode - KEY_0
+			if n >= 1 and (event.ctrl_pressed or event.meta_pressed):
+				main.groups.assign_group(n, event.shift_pressed)
+				return
+			if n >= 1 and event.alt_pressed:
+				main.groups.remove_from_group(n)
+				return
+			if n >= 1 and event.shift_pressed:
+				main.groups.pick_group(n)
+				return
 			# Number keys pick from whichever hire tab is showing (0: the tenth).
 			var i: int = 9 if event.keycode == KEY_0 else event.keycode - KEY_1
 			if main.castle_selected and main.selected == null:
@@ -192,6 +215,13 @@ func _key(event: InputEventKey) -> void:
 				main.contracts.hire()
 		KEY_F:
 			main.modes.cycle_speed()
+		KEY_P:
+			main.modes.toggle_pause()
+		KEY_QUOTELEFT:
+			main.drawing.overlays_off = not main.drawing.overlays_off
+		KEY_I:
+			if main.started and not main.game_over:
+				main.hud.army.toggle_army(main)
 		KEY_ESCAPE:
 			main.formation_ctl._cancel()
 

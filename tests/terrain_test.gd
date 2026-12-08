@@ -373,6 +373,8 @@ func _grid() -> void:
 		var m: Dictionary = Maps.MAPS[map_id]
 		await _mission(mid)
 		paths = main.paths
+		if CD.MISSIONS[mid].get("type", "") == "siege":
+			paths.set_objectives([])   # (a siege's gates bar the way until they're broken: the lanes are checked with them down)
 		check(main.FIELD_W == 640 and paths.has_terrain(), "G  %s: laid on the 640px field" % map_id)
 		check(main.castle.pal == main.castle.STYLES[m["castle"]], "G  %s: the castle is dressed as its %s" % [map_id, m["castle"]])
 		var gate: Vector2 = Vector2(320, main.CASTLE_Y - 20)

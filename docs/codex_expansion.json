@@ -1,0 +1,313 @@
+[
+  {
+    "lines": [
+      "Every soldier of the ten troops has a name, a service record and a rank of their own, earned by doing their job. It's separate from the campaign's training, which is unchanged.",
+      "Kept when downed and revived; lost with the soldier if they fall for good. Carried with them across an operation's fields and its checkpoints.",
+      "Recruit (from 0 XP): as hired",
+      "Seasoned (from 350 XP): +5% health and damage",
+      "Veteran (from 1800 XP): +10% health and damage",
+      "Elite (from 5000 XP): +12% health and damage, 6% quicker attacks, lasts 25% longer downed, a little more of its role",
+      "Legendary (from 11000 XP): +12% health and damage, 6% quicker attacks, lasts 25% longer downed, a little more of its role, its Legendary passive",
+      "Knight: earns for damage dealt, kills, blows taken, blocks and dodges. Legendary: Last Stand. Brought below 30% health: takes half damage for 5s (once every 30s).",
+      "Pikeman: earns for damage dealt, kills, blows taken, intercepts and supporting thrusts. Legendary: Unbreakable Line. Every 10s, his next thrust hits 2.2x and staggers the foe 0.6s.",
+      "Archer: earns for damage dealt, kills, high-value kills. Legendary: Perfect Shot. Every 8s, a perfect shot: 3x damage, always a critical hit.",
+      "Mage: earns for damage dealt, kills, slows, freezes, burns, poisons and hexes. Legendary: Arcane Mastery. Every 10s, an enhanced spell: 1.5x damage and 60% wider.",
+      "Frost Witch: earns for damage dealt, kills, slows, freezes, burns, poisons and hexes. Legendary: Heart of Winter. Every 9s, her next bolt freezes its target solid for 1.5s (bosses less).",
+      "Martial Artist: earns for damage dealt, kills, blows taken, blocks and dodges. Legendary: Perfect Form. Dodging or blocking a blow: 25% more damage for 3s.",
+      "Assassin: earns for damage dealt, kills, high-value kills, assassinations. Legendary: Killing Instinct. Each kill takes 40% off his Chain, Smoke and Kunai cooldowns.",
+      "Healer: earns for healing, revives. Legendary: Refuse to Fall. An ally she revives gets a ward worth 30% of its health for 6s.",
+      "Bard: earns for damage dealt, slows, freezes, burns, poisons and hexes, songs lifting allies in a fight. Legendary: Rousing Encore. Every 20s in battle, allies in her song fight 15% harder for 5s.",
+      "Alchemist: earns for damage dealt, kills, slows, freezes, burns, poisons and hexes. Legendary: Grand Reaction. Every 10s, a grand flask: 1.5x damage and 50% wider.",
+      "Only real effects count: damage as far as the foe had health, healing as far as it mended, a status only on a foe that hadn't it from that soldier a moment ago, blows taken only from enemies (not hazards)."
+    ],
+    "title": "Veterancy and service records"
+  },
+  {
+    "lines": [
+      "A formation gives its bonus only while it's held: most of its members in their places, with the make-up it needs, for a moment. Members out of place get nothing; it breaks when scattered, thinned by casualties or thrown about, and says so.",
+      "The Pikeman's Phalanx path keeps its own bonuses on top of the Phalanx formation's.",
+      "Shield Wall: Knights and Martial Artists in a line at the front, ranged troops behind them, Healers and Bards at the back. Held (members in place, two fighters in front, for a moment): the front: -15% damage from the front, +10% from the sides and back; those behind: -25% damage from the front",
+      "Phalanx: Pikemen behind a front of blades, their pikes reaching past it: they catch what charges in and thrust from the second rank. Slower to move. Held (members in place, two Pikemen, for a moment): all: -10% damage from the front, -15% speed; Pikemen: +20% on foes caught charging",
+      "Wedge: The strongest fighter at the point, the other fighters down its sides, ranged troops and support inside behind. Held (members in place, a fighter at the point, for a moment): the front: +12% damage on the advance, +15% from the sides and back; those behind: +15% from the sides and back",
+      "Defensive Square: Fighters all round the outside, ranged troops and support safe in the middle. Packed close: area attacks hurt it more. Held (members in place, four fighters round someone, for a moment): the front: -10% damage taken, +25% from area attacks; those behind: -25% damage taken, +25% from area attacks",
+      "Skirmish Line: A loose, wide line: area blasts, chains and piercing shots catch fewer at once, but quick foes slip through the gaps. Held (members in place, three troops, for a moment): all: -35% from area attacks",
+      "Crescent: A curve with its horns forward: foes coming on are struck from three sides. The middle is thin. Held (members in place, four troops, for a moment): all: +10% damage; the middle: +10% damage from the front",
+      "Travel Column: Two abreast, fighters first: for gaps, corridors and doors. Held (members in place, two troops, for a moment): all: +15% speed, +15% damage from the front",
+      "Convoy Escort: Round the wagon or ram it follows: fighters at its front corners and sides, ranged troops beside it, support behind; the road ahead kept clear. No bonus."
+    ],
+    "title": "Formations"
+  },
+  {
+    "lines": [
+      "Target priorities now include Intercept (whatever's about to get past its post first) and Defend the Fallen (whatever's over a downed ally).",
+      "More orders (the orders panel's ... page): Stance (Normal, Hold in Reserve, Disengage, Fall Back), Retreat at (never, 25%, 40%, 60% health: self-preservation), After a kill (next foe, or back to its post), Focus Fire (click an enemy), Protect (click a troop), a fall-back point (click a spot), and Flank (blades go round to a foe's side or back).",
+      "Command priority, highest first: a move order (Disengage, Fall Back), falling back when hurt, returning to post, reserve, a call answered, protect, formation place, focus target, target priority, then the nearest."
+    ],
+    "title": "Advanced orders"
+  },
+  {
+    "lines": [
+      "Ctrl (or Cmd) + 1-9: make the selected troops a group. Ctrl+Shift+number adds them; Alt+number takes them out.",
+      "Shift + number, or the group's button on the right of the field: select the group. Twice quickly: its troops held in reserve go into battle.",
+      "Right-click a group's button: send it to its rally point (Ctrl+right-click sets one). Each button shows the group's size, health and how many are down.",
+      "A whole group saves and recalls its own formation (Save / Saved in the orders panel).",
+      "Plain number keys still hire, as before."
+    ],
+    "title": "Control groups"
+  },
+  {
+    "lines": [
+      "Before each wave, the scouts' report on the next one, read from the wave that will really come (it's built a wave early). Bosses' own surprises aren't given away.",
+      "Vague: roughly how many, the most of them, that something big is with them",
+      "Informed: the kinds and rough numbers, warbands named, what to look out for",
+      "Detailed: close counts and what each warband will try",
+      "Exact: every kind and count, and the boss by name",
+      "On Normal and harder the scouts start vague; Easy starts one better. A Beacon Tower's Farsight raises it (the sharpest beacon counts)."
+    ],
+    "title": "Scout reports"
+  },
+  {
+    "lines": [
+      "Bring two of a unit's paths to Tier III (all six upgrades) and it wakes the synergy for that pair: no extra cost. One per unit; nothing a synergy does sets off another.",
+      "Knight, Damage + Blades: Bladestorm. Every fourth blow, his two blades and the axe's sweep become one spin: 80% to every foe around him",
+      "Knight, Damage + Health: Riposte. A blow blocked on his shield: his next strike within 3s hits 2x and stuns 0.5s",
+      "Knight, Damage + Charge: Breaker Charge. His charge lands with a cleaving sweep: full damage to every foe round the one he hits",
+      "Knight, Blades + Health: Counterblade. A blocked blow is answered at once: an off-hand cut at the attacker for 100%",
+      "Knight, Blades + Charge: Momentum Flurry. After a charge, his blades come 40% faster for 3s",
+      "Knight, Health + Charge: Iron Ram. He charges behind his shield: a ward worth 15% of his health (3s), and the foe he hits reels 0.6s",
+      "Pikeman, Spearwall + Impaler: Run Through. A foe caught charging in is run through: the pike goes on into the foe behind it for 70%",
+      "Pikeman, Spearwall + Phalanx: Iron Phalanx. When he catches a foe, the Pikemen beside him thrust at it too (60%), and all of them stand 10% firmer for 3s",
+      "Pikeman, Spearwall + Hook & Shove: Brace and Heave. A foe caught charging in is heaved back 3 ft and slowed 30% for 1.5s (big ones barely)",
+      "Pikeman, Impaler + Phalanx: Rending Ranks. His supporting thrusts tear through the foe's guard: it takes 12% more from everyone for 3s",
+      "Pikeman, Impaler + Hook & Shove: Pinning Strike. An Impaling Strike pins the foe to the ground for 0.8s (big ones just slowed)",
+      "Pikeman, Phalanx + Hook & Shove: Rank Guard. Shoving a foe off, he covers the ally nearest it: a ward worth 12% of its health (3s)",
+      "Archer, Damage + Range: Deadeye. A critical arrow doesn't stop: it flies on through every foe in a line behind its mark (60%)",
+      "Archer, Damage + Volley: Ricochet. An arrow that kills glances on to the nearest foe within 8 ft for 70%",
+      "Archer, Damage + Trick Shots: Armor-Piercing Rain. Her fire rain carries piercing heads: foes under it take 20% more damage for 4s",
+      "Archer, Range + Volley: Called Shot. A critical hit Marks its foe for 4s: the archers in reach go for it, for 15% more",
+      "Archer, Range + Trick Shots: Acrobat's Aim. An Evasive Barrage is loosed with perfect aim: every arrow of it a critical hit",
+      "Archer, Volley + Trick Shots: Barrage of Flames. Each volley that strikes three foes or more brings her next fire rain 1.5s sooner",
+      "Mage, Storm + Arcane Lance: Lightning Lance. Her lance conducts: from its mark, lightning leaps to 3 more foes for 35% of the lance",
+      "Mage, Storm + Fire: Plasma Storm. Chain lightning sets everything it strikes burning (her fireballs' burn, 3s)",
+      "Mage, Storm + Spellblade: Stormblade. Her sword strikes build a charge: every third one looses her full chain lightning from the blade, stunning 0.3s",
+      "Mage, Arcane Lance + Fire: Meteor Lance. Her lance falls like a meteor: it bursts round its mark for 40% of its damage, setting them burning",
+      "Mage, Arcane Lance + Spellblade: Focused Edge. Each sword strike brings her next lance 0.6s sooner",
+      "Mage, Fire + Spellblade: Inferno Knight. Her sword sweeps in fire: struck foes burn, and the ground at her feet burns for 2s (12 dmg/s)",
+      "Frost Witch, Deep Cold + Blizzard: Permafrost. Her bolts leave the ground frozen for 2.5s: a patch that slows everything on it 40%",
+      "Frost Witch, Deep Cold + Flash Freeze: Cold Snap. A foe she freezes gives off a cold snap: foes round it slowed 50% for 2s",
+      "Frost Witch, Deep Cold + Shattercraft: Rime Spears. Her Glacial Spears chill what they pierce: slowed 50% for 2s",
+      "Frost Witch, Blizzard + Flash Freeze: Ice Storm. Her blizzard freezes: foes in a bolt's chill have half her freeze chance to freeze for 0.8s",
+      "Frost Witch, Blizzard + Shattercraft: Brittle Gale. Her bolts' chill makes up to 3 more foes round her mark Brittle",
+      "Frost Witch, Flash Freeze + Shattercraft: Glacial Burst. A foe she has frozen dies in a burst of ice: her spear's damage to all round it",
+      "Martial Artist, Spirit + Brawling: Spirit Fist. His combo's last blow bursts with ki: 60% of a spirit bolt to every foe round its mark",
+      "Martial Artist, Spirit + Secret Arts: Phantom Barrage. Stepping out of the shadows, he looses a ring of spirit bolts: a bolt's damage to every foe round him",
+      "Martial Artist, Spirit + Discipline: Crimson Spirit. In his crimson or golden aura, his spirit bolts set foes burning (8 dmg/s, 3s)",
+      "Martial Artist, Brawling + Secret Arts: Shadow Strike. His first blow after a Shadow Step hits 1.6x and stuns 0.4s",
+      "Martial Artist, Brawling + Discipline: Endless Fury. Each combo finished in his aura keeps it burning 0.5s longer (up to 3s more each time it flares)",
+      "Martial Artist, Secret Arts + Discipline: Radiant Wrath. His aura flares with a blinding flash: foes round him stunned 1.2s",
+      "Assassin, Ambush + Sabotage: Silencing Blade. An opening strike on a foe readying something breaks it off outright and blacks it out 2s",
+      "Assassin, Ambush + Stealth: Phantom. A Chain Assassination ends in smoke where it fell: foes lose him for 1.5s while he slips off",
+      "Assassin, Ambush + Execution: Coup de Grace. An opening strike that kills makes his Deathblow and Chain ready at once (every 10s)",
+      "Assassin, Sabotage + Stealth: Vanishing Kunai. Throwing a kunai, he drops out of sight: foes lose him for 1s",
+      "Assassin, Sabotage + Execution: Exploit the Opening. A foe he sabotages is left open: it takes 20% more damage for 3s",
+      "Assassin, Stealth + Execution: From the Shadows. Out of his smoke, his next cut within 3s is a Deathblow (1.75x), whatever the foe's health",
+      "Healer, Mending + Radiance: Overflowing Grace. Healing past full health isn't lost: it becomes a ward (up to 10% of the ally's health, 4s; once in 3s)",
+      "Healer, Mending + Renewal: Rekindled. Allies she revives come back regenerating 4% of their health a second for 5s",
+      "Healer, Mending + Divine Retribution: Smiting Grace. Her heals smite the foe nearest the one healed: holy damage worth half the heal",
+      "Healer, Radiance + Renewal: Radiant Rebirth. A revive sends out a wave of light: allies round the one revived heal 20% of their health",
+      "Healer, Radiance + Divine Retribution: Aegis of Light. Every 8s, her area heal leaves a small ward on each ally it reaches (8% of their health, 4s)",
+      "Healer, Renewal + Divine Retribution: Angel's Embrace. Revived allies rise under a ward worth 35% of their health (5s), and holy light bursts round them: 15 dmg",
+      "Bard, Inspire + Discord: Crescendo. Every 6 foes slain within her song, it swells: allies in it fight 20% harder for 4s",
+      "Bard, Inspire + Spellsong: Verdant Anthem. Each spell she casts lifts her allies: those in her song heal 4% of their health",
+      "Bard, Inspire + Bewitch: Enthralling Chorus. Her Confusion stirs her allies: those in her song attack 20% faster for 4s",
+      "Bard, Discord + Spellsong: Discordant Thicket. Her plants, vines and tornado carry her Discord to all they catch, for 4s",
+      "Bard, Discord + Bewitch: Maddening Dirge. Her Confusion holds 1.5s longer on foes under her Discord",
+      "Bard, Spellsong + Bewitch: Wildsong. Foes caught in her vines, plants or tornado are bewitched too: confused 1.5s",
+      "Alchemist, Toxins + Acids: Caustic Fumes. Her toxic clouds carry acid: foes in them are corroded as if splashed",
+      "Alchemist, Toxins + Volatiles: Plaguebringer. Foes her flasks kill burst in a plume of poison: two stacks on everything round them",
+      "Alchemist, Toxins + Trapcraft: Gas Mines. Her charges go off in a toxic cloud that lingers 3s",
+      "Alchemist, Acids + Volatiles: Acid Burst. Foes her flasks kill spatter acid: everything round them corroded for 4s",
+      "Alchemist, Acids + Trapcraft: Dissolving Snare. Her charges melt what they catch: 3% of its most health (bosses 1%)",
+      "Alchemist, Volatiles + Trapcraft: Sympathetic Detonation. A charge going off sets off her other charges within 12 ft",
+      "Tower, Stonework + Masonry: Keep's Endurance. Brought below 30% health, the masons work three times as hard for 5s (once in 20s)",
+      "Cannoneer, Mortar + Blast: Earthshaker. A shell that lands among 4 foes or more knocks them all down: stunned 0.5s",
+      "Cannoneer, Mortar + Payloads: Siege Inferno. Burning foes its shells kill leave a patch of fire behind (2s, 15 dmg/s)",
+      "Cannoneer, Crew + Payloads: Rolling Barrage. Every fourth reload, a second incendiary shell at another crowd (60%)",
+      "Ballista, Heavy Bolts + Windlass: Harpoon. Every third bolt drags its first foe 4 ft back up the field, slowed 40% for 2s",
+      "Ballista, Skyhunter + Siege Tips: Skyburst. A bolt that strikes a flyer bursts in the air: 60% to every flyer near it",
+      "Ballista, Windlass + Siege Tips: Shrapnel Bolts. Its bursts scatter shrapnel: foes caught bleed 6 dmg/s for 3s",
+      "Arcane Obelisk, Storm Rune + Prism Rune: Refracted Storm. Foes its lightning strikes are lit up for its prism: 20% more damage taken for 3s",
+      "Arcane Obelisk, Prism Rune + Sunfire Glyphs: Solar Focus. Its prism rays set what they burn through alight, like its glyphs",
+      "Arcane Obelisk, Sunfire Glyphs + Rift Rune: Rift Pyre. Foes its rift throws back land in a fire glyph (3s)",
+      "Medic Bay, Supplies + Field Hospital: Triage. A revive at the bay steadies everyone in its radius: 10% of their health back",
+      "Medic Bay, Wards + Consecration: Holy Ground. Every 6s its Consecration wards the allies in its radius too (6% of their health, 3s)",
+      "Medic Bay, Field Hospital + Consecration: Martyr's Rest. Foes its Consecration kills give up their strength: allies in its radius heal 3% each time",
+      "War Statue, Haste + March: Rally Cry. Every 15s in a wave, the allies in its radius surge: 15% faster moves and attacks for 5s",
+      "War Statue, Valor + Bulwark: Last Bastion. An ally in its radius brought below 30% health is warded (15% of its health, 3s; each once in 20s)",
+      "Gold Mine, Mine Carts + Gemcutters: Gem Rush. A gem found sends the miners back down: one more haul this wave",
+      "Barricade, Barbed Wire + Energy Wall: Shock Wire. Charged barbs: a foe striking the wall is stunned 0.4s (each once in 3s)",
+      "Barricade, Fortify + Masonry: Bulwark Crew. Struck below half health, the crew shores it up: a ward worth 20% of its health (once in 15s)",
+      "Beacon Tower, Illumination + Signals: Guiding Light. Troops posted in its radius hit the foes it Marks 10% harder",
+      "Beacon Tower, Illumination + Sacred Flame: Searing Light. Its light burns the hidden: foes it finds take 6 holy dmg/s while in it",
+      "Beacon Tower, Signals + Sacred Flame: Vigil Flame. Its rally signal wards the troops it lifts (10% of their health, 4s)",
+      "Runic Gateway, Transit + Ward: Field Ambulance. Troops sent through under 35% health are mended 15% more (still once in 30s)",
+      "Runic Gateway, Ward + Displacement: Warding Rift. Each time its runes throw foes back, allies near it are warded (8% of their health, 3s)",
+      "Runic Gateway, Stabilization + Displacement: Anchored Rift. Anchored runes move even the big ones (not bosses) the full distance"
+    ],
+    "title": "Crosspath synergies"
+  },
+  {
+    "lines": [
+      "What different troops (and their effects) do together, whatever their upgrades:",
+      "Shatter Shot: An explosion on a frozen foe shatters the ice: 40% more damage, and shards hit foes round it for 30% (Shattercraft's own shatter still counts)",
+      "Held at Swordpoint: A foe locked in a fight with a Knight takes 25% more from Pikemen's thrusts",
+      "Easy Prey: A bewitched (confused) foe is always unwary to an Assassin, and his cuts on it hit 30% harder",
+      "Ignition: Fire on a poisoned foe ignites the poison: a burst of flame (4x the poison's dps per stack) round it; the poison is spent",
+      "Steady Discipline: Healing a Martial Artist in his crimson or golden aura keeps it burning 0.4s longer (up to 2s an aura)",
+      "Pinned Targets: Ballista bolts hit foes a Pikeman has just caught or pinned 40% harder",
+      "Polar Magnetism: Slowed foes are dragged 50% further by a Storm mage's magnetizing blasts, and her chain lightning hits them 20% harder",
+      "Marked Prey: A foe an Assassin strikes from hiding or sabotages is Marked for 4s: Archers go for it, for 20% more",
+      "Thermal Shock: Freezing a burning foe cracks it: 25 dmg plus 3x its burn, and the fire goes out",
+      "Sitting Ducks: Foes held in a Bard's vines take 20% more from explosions and flasks"
+    ],
+    "title": "Inter-unit reactions"
+  },
+  {
+    "lines": [
+      "Beacon Tower (120g). Emplacement. A watch-fire on a stone tower, as the old Line built them. It never attacks: its light finds hidden foes in its radius and shows them to your troops, and its keepers watch the road for what's coming.",
+      "Illumination: Bright Flame (40g): +4 ft light radius; Piercing Light (65g): Foes it finds stay found twice as long, and it finds deeper concealment; Revealing Beacon (110g): Foes in its light are Marked: 10% more damage taken, and troops in reach go for them first; Light of the Dawn (190g): +3 ft radius. No concealment works in its light; Marked 18%; troops in it fight on unhindered by blizzards",
+      "Farsight: Watchtower (40g): Scout reports one level sharper; warns as sappers, casters and flyers come on; Distant Sight (65g): Reports another level sharper: the enemy's numbers; Strategic Intelligence (110g): Reports at their sharpest: elites, warbands and the side they come from; warns as elites arrive; All-Seeing Beacon (190g): Warns of a boss's charge or slam, and of sappers making for your works, before they strike",
+      "Signals: Signal Fire (40g): Troops posted in its radius move 8% faster; Rallying Flame (65g): Troops move 10% faster; formations in its radius re-form twice as fast; Coordinated Defense (110g): Troops in its radius intercept and defend the fallen from 30% further; Call to Arms (190g): Foes in its light: a rally signal (every 30s) gives troops posted in its radius +25% speed, 15% faster attacks, 10% less damage for 6s",
+      "Sacred Flame: Blessed Lantern (40g): Allies posted in its radius take 5% less damage; Cleansing Flame (65g): Every 6s, cleanses slime, hexes and frost-shot from allies in its light; Sanctuary Light (110g): Downed allies in its light hold on 50% longer; allies regenerate 1% HP/s; Eternal Flame (190g): Allies take 10% less damage, regenerate 2.5%/s, downed hold on 2x longer; the horde can't raise the fallen in its light",
+      "Unlocked in the campaign once Sable Crossing is secured (Classic and Freeplay don't have it yet).",
+      "Two beacons' auras never stack (the strongest counts); two Farsight beacons don't add up."
+    ],
+    "title": "Beacon Tower"
+  },
+  {
+    "lines": [
+      "Runic Gateway (150g). Emplacement. A Conclave rune-arch. Build two and they link: troops ordered through one step out of the other a moment later, orders, health and upgrades and all. Only so many at a time; a broken or unlinked gateway sends nobody anywhere.",
+      "Transit: Swift Passage (45g): Troops are sent through 35% quicker; Expanded Passage (70g): Two troops can go through at once; Mass Transit (115g): Three at once, one after another twice as quick: a group goes through together; Grand Convergence (200g): Six at once, sent through in half the time: whole formations redeploy",
+      "Stabilization: Reinforced Runes (45g): +40% health; Stable Connection (70g): +20% health, 15% less damage; blows on it no longer hold up a crossing; Arcane Anchor (115g): 15% less damage again; mends 3 HP/s when nothing's struck it for 3s; Eternal Gateway (200g): +50% health, mends 8 HP/s out of the fight; a blow that would break it leaves it at 1 HP instead (once a minute)",
+      "Ward: Protective Passage (45g): Troops step out under a ward worth 15% of their health (3s); Runic Shelter (70g): Allies posted near it take 10% less damage; Restorative Transit (115g): Going through mends 20% of a troop's health and cleanses slime and hexes; Sanctuary Gate (200g): Wards worth 40% (5s); downed allies near it hold on twice as long",
+      "Displacement: Repelling Runes (45g): Every 6s, foes near it are thrown back 4.5 ft; Spatial Distortion (70g): Every 5s; foes thrown back are slowed 30% for 2s; Forced Displacement (115g): Every 10s, the foe nearest the castle in its reach is torn 13 ft back up the field; Reality Fracture (200g): Every 8s, a rift in the thickest crowd near it: 60 dmg and a stun of 0.6s (not bosses), and two foes torn back",
+      "Unlocked with the Mage Conclave's alliance (campaign only for now).",
+      "Build two and they link (each to the nearest free one); Link to... in a gateway's More orders relinks it. A faint rune-line always joins a linked pair; the overlay shows it brighter.",
+      "Send troops with the Gateway stance on the More orders page (a group works too). They walk to the nearest linked gateway, queue, cross out of the fight and step out beside the other on open ground, their post moved there.",
+      "Safety: nobody crosses back within 5 s; a gateway broken or unlinked mid-crossing lets its troops out where they went in; the mending works once in 30 s per troop; foes are only ever pushed back, and bosses never."
+    ],
+    "title": "Runic Gateway"
+  },
+  {
+    "lines": [
+      "Some foes can hide: drawn faint, they can't be picked out by your troops until found.",
+      "Found by a troop close by (6 ft; an Assassin, or an Archer with Eagle Eye, 12 ft), by being struck, by attacking, in a Beacon Tower's light (a deeper concealment needs Piercing Light), and always in the Light of the Dawn.",
+      "Found, a foe stays found 1.5 s (twice that by Piercing Light). Guarding what it's after counters it without a beacon."
+    ],
+    "title": "Concealment and detection"
+  },
+  {
+    "lines": [
+      "Shadowstalker (60 health, 9 dmg a blow): Comes on hidden, slips past your front line and goes for your Healers, Bards, Mages and other support; its first blow on them lands hard. A troop close by finds it (so does a Beacon's light); guard your support, and it's frail once seen.",
+      "Oathbreaker (95 health, 6 dmg a blow): Stands and rings a patch of ground in violet, then sunders whoever's still in the ring: for a few seconds they lose their Bards' songs, statues and halos, their wards go quiet and healing on them is halved. Step out of the ring, or stun, freeze or knock it to break the rite off.",
+      "Burrower (85 health, 10 dmg a blow): Digs in and tunnels under your walls and lines, its mound of churned earth showing the way, to come up behind them; the ground heaves just before. Send a troop onto the mound, or be standing where it comes up, to dig it out; it's dazed and takes more just after.",
+      "Beast Handler (70 health, 6 dmg a blow): Takes the wolves round it in hand: they fight instead of running past, and go together for the troop it marks (the one cut off or worn down). Keep troops together, and kill the handler: its wolves scatter.",
+      "Runestone Golem (280 health, 18 dmg a blow): Its runes turn most magic, ki and ice aside; blades and blasts bite. With troops close it rears up and quakes the ground in a ring (get out), and after, its runes lie open: then everything hits it hard.",
+      "Siege Crew (140 health, 6 dmg a blow): Stops well short of the castle and builds a mangonel (hits set the work back), then lobs stones at your towers, cannons and walls in range, or the castle; each landing is ringed first. Sally out to stop it.",
+      "Shadowstalker: hunts the nearest of your Healer, Bard, Mage, Frost Witch, Alchemist, Medic Bay within 24 ft; its first blow on that prey lands 2.5x.",
+      "Oathbreaker: rings a spot within 19 ft (14 ft across) for 1.6 s, then sunders the troops in it for 5 s (no buffs from others, wards muted, healing x0.5); none can be sundered again for 4 s after; every 10 s.",
+      "Burrower: digs in past 15 ft down the field, tunnels at 5 ft/s to 17 ft short of the castle, heaves 1.0 s before it's up, dazed 2.0 s after (taking +50%); a troop moving onto its mound, or at the heaving ground, digs it out (dazed 1.5 s longer).",
+      "Beast Handler: wolves within 17 ft are in hand (they bite for 7, run 12% faster, and go for the troop it marks every 4 s within 32 ft); kill it and they scatter for 4 s (no pack, 25% slower).",
+      "Runestone Golem: takes 30% from magic, ki and ice, +25% from blasts; Rune Quake (17 ft across, 1.3 s warning, 22 dmg) every 9 s, then its runes lie open for 3.5 s (it stands, and takes +50% from everything).",
+      "Siege Crew: stops 33 ft short of the castle, builds 4 s (each hit sets it back 0.5 s), then a stone every 4.5 s at emplacements and walls within 36 ft (32 dmg), else the castle (16); 10 stones, then it comes on.",
+      "Where they come: in Classic one new kind a wave, Beast Handler from wave 14 (at most 2 a wave; campaign: The Watchfires, The Hunter's Trail); Burrower from wave 15 (at most 3 a wave; campaign: The Mine Entrance); Shadowstalker from wave 16 (at most 3 a wave; campaign: The Council's Price); Siege Crew from wave 17 (at most 2 a wave; campaign: The Trial of the Gate); Oathbreaker from wave 18 (at most 2 a wave; campaign: The Last Sanctuary); Runestone Golem from wave 19 (at most 2 a wave; campaign: The Covenant's Vigil, Relight the Spires).",
+      "New squads in Classic: Beast Masters (from wave 16, every 4: Beast Handler, Wolf, Wolf, Wolf, Wolf); Undermining (from wave 17, every 5: Burrower, Burrower, Sapper, Sapper); Siege Train (from wave 19, every 5: Shieldbearer, Siege Crew, Shieldbearer); Oathsworn Knives (from wave 21, every 6: Oathbreaker, Shadowstalker, Shadowstalker); Runic Bulwark (from wave 23, every 6: Runestone Golem, Boltflinger, Boltflinger)."
+    ],
+    "title": "New foes"
+  },
+  {
+    "lines": [
+      "An elite foe wears a ring of its trait's colour round its feet and its glyph over its head; hover it to read what it does. It has 20% more health and 75% more bounty. In standard play a foe has at most 1. None go on bosses, the Warlord or the Wyvern.",
+      "Berserk: Fights harder and faster the more it's hurt (up to +80% damage, +45% attack speed, +25% speed near death). Finish it quickly, or from range. (only on foes that fight hand to hand)",
+      "Runebound: A shield of runes takes blows first, and comes back if it's left alone a few seconds. Keep up the pressure, or break it in one burst. Not on: Slime, Runestone Golem, Burrower.",
+      "Commander: Foes round it hit harder, come on quicker, and go together for whatever it's fighting. Kill it first and they're on their own. Not on: Bat, Sapper, Burrower, War Drummer, Beast Handler, Skeleton Archer, Slime, Wolf.",
+      "Vampiric: Heals itself by half of what its blows do. Fire stops it; so does not letting it land them. (only on foes that fight hand to hand)",
+      "Unyielding: Stuns, freezes, roots and confusion barely hold it, knocks barely move it, and it can't be pinned or blacked out. Bring damage, not control.",
+      "Cursed: Where it dies it leaves a curse on the ground for a few seconds, hurting troops in it. Kill it away from your line, or step out. Not on: Sapper, Slime, Burrower.",
+      "Frenzied: Faster, quicker to strike, and it rushes the nearest troop it sees instead of marching past; but it takes 30% more from everything. (only on foes that fight hand to hand) Not on: Siege Crew, Burrower, Oathbreaker.",
+      "Where they come: in Classic from wave 10 (one), one more every 5 waves after; Easy has one fewer, Hard one more, and on Hard from wave 21 one a wave may carry two traits. In the campaign, none in the first two acts; in act 3 one on every other wave from wave 3; in act 4 one a wave from wave 2, two on every 3rd. Never in Freeplay's waves or the Tutorial; the Sandbox's custom waves can make any foe one."
+    ],
+    "title": "Elite foes"
+  },
+  {
+    "lines": [
+      "The Ogre King's commanders, one for each region he holds. Each is a boss (its own health bar, hard to shift, no elite traits), says who it is as it takes the field, and shows every move on the ground before it lands.",
+      "The Hollowfang (the Greenwood; 1400 health, 28 dmg a blow): Hunts your stragglers unseen: a scout or a spotter shows it. Its howl calls wolves from the edges, and its pounce runs down a line shown first: step aside. Keep troops close together.",
+      "The Iron Butcher (Deepdelve; 1500 health, 40 dmg a blow): Plate turns most blows: blasts and acid wear it, and it reforges if left alone. Its hammer is ringed first; get out, then strike while it pulls the hammer free. Calls siege engines.",
+      "The Mourning Hand (Mercy Vale; 1150 health, 14 dmg a blow): Its knell drains your downed troops (tethers show who): raise them fast. A rotting ring falls on healers and medbays, where healing hurts: move out of it.",
+      "The Pale Colossus (the Frostmarch; 2000 health, 50 dmg a blow): Brings a blizzard; frost rings fall where troops crowd, then freeze the ground and slow them. Its stomp cracks ice. Spread out.",
+      "The Forsaken Magister (the Arcane Spires; 1100 health, 10 dmg a blow): Casts fire, lightning, then an arcane beam that strips wards, always in that order; after three it is drained and takes more. Blinks away when pressed.",
+      "The Hollowfang: marks the most cut-off, worn-down troop within 36 ft; howls every 15 s (1.0 s rearing back) and 3 wolves come in at the edges; every 17 s slips out of sight for up to 5 s, 50% quicker; pounces from 15 ft (0.8 s line shown first) for 45.",
+      "The Iron Butcher: armour (420) takes 60% of a blow and wears by 40% of it (blasts x1.6, acid x1.5); broken, it's back at half in 10 s. Hammerfall every 9 s (1.2 s ring, 14 ft across): 50 to troops, 220 to walls and emplacements, then he's open 3 s. Goes for walls and emplacements within 28 ft; calls a siege crew and two sappers every 28 s.",
+      "The Mourning Hand: a Gravebinder's arts too. Blight every 11 s (1.3 s ring, 14 ft across, 7 s): 5 dps, and healing on troops in it hurts for half instead (never to death). Death Knell: downed troops within 28 ft lose 1.0 s more a second (where they'd get up, they stay down longer).",
+      "The Pale Colossus: heavy (thin ice cracks under it, and under its stomp). Frost Field every 10 s on the 2 thickest knots of troops (1.4 s rings): 15 dmg, stunned 0.8 s, then the ground slows 50% for 7 s. Winter's Breath every 35 s: a blizzard's gust, warned 3 s ahead.",
+      "The Forsaken Magister: fire, lightning, arcane, in that order; the beam strips wards within 9 ft of its mark. Drained for 4 s after every 3 (takes +60%). Blinks (0.8 s rune circle) every 11 s, or sooner with a troop on it, to the marked spot furthest from your troops.",
+      "In the campaign, each leads the last wave of a mission in its own region, at the mission's own level, with 60% of its health and fewer foes round it: The Hollowfang in The Hunter's Trail (wave 5); The Iron Butcher in The Mine Entrance (wave 5); The Mourning Hand in The Last Sanctuary (wave 6); The Pale Colossus in The Covenant's Vigil (wave 8); The Forsaken Magister in Relight the Spires (wave 9).",
+      "In Classic one leads wave 15 and every tenth wave after (between the Ogre King's), in turn: The Hollowfang, The Mourning Hand, The Iron Butcher, The Pale Colossus, The Forsaken Magister; it takes a Warlord's place. Freeplay's Sandbox can send any of them."
+    ],
+    "title": "Regional minibosses"
+  },
+  {
+    "lines": [
+      "Each region's ground plays its own way. Everything dangerous is shown before it happens, and nothing that blocks a way may close the last one through. Your troops step out of danger they're warned of. (Try any region in Freeplay's Sandbox: Battlefield. The campaign brings it in later.)",
+      "Ashwatch: dry grass catches from a burning foe, a fire spell or a fireball; it smoulders 1.2 s before it spreads, burns 6 s (foes set burning, troops hurt 7 a second) and is ash after. Frost puts it out. Click the ridge's brazier to fire the far field, once a wave.",
+      "Stonehollow: boulders block the west way; blasts break them, or click them to set charges (60g, 3 s fuse, ringed). The slopes shed rocks (2.5 s of dust and shadow first) that block a way for 20 s; never both ways at once.",
+      "Greenwood: thickets hide foes in them (found as any hidden foe is); your troops in one can't be picked out from more than 7 ft off and strike 20% harder.",
+      "Mercy Vale: sacred ground heals your troops 3 a second, lifts healing 30% and slows a downed troop's end (or gets it up sooner). Foes on it defile it (undead three times as fast, the Mourning Hand six): then it saps 5% of a troop's health a second and halves healing, for 25 s or till a Healer standing in it cleanses it.",
+      "Deepdelve: carts run the track (the rails glow 1.8 s first): 70 to a foe on the rails and thrown aside, 30 to a troop. Pull the lever to send one (every 10 s). Powder seams blow when fired, blasted or clicked (1.2 s fuse): 120 to everyone near, and the roof comes down there for 15 s.",
+      "Sable Crossing: the floodgate lever floods the ford after 2 s of rising water: foes in it swept back and hurt; then only the bridges cross, for 20 s; 45 s to refill.",
+      "The Monastery: troops on a ledge hit 15% harder and take 15% less. A foe knocked back on the steps tumbles (stunned 0.8 s); at a chasm's edge it goes over (a boss clambers back, hurt).",
+      "The Free Cities: click a winch to raise or lower a drawbridge (2 s) or shut or open a street gate (1.5 s); shut, nothing crosses, and the foes go round.",
+      "The Arcane Spires: rifts swirl 2.5 s, then for 12 s carry foes (not bosses) from an upper island to the far lower one; unstable ground crackles 1.6 s then flares (25 to everyone on it, hidden foes shown); a surge every so often (warned) lifts Mages and Frost Witches 30% for 8 s; on the dead stone no foe can start a spell, and your casters there are 30% weaker.",
+      "Dawnspire: broken towers worn down by blasts or a boss's stomp crack (2.5 s, their fall shown) and come down (70 to those under), leaving rubble. Corrupted ground saps 4% of a troop's health a second, weakens its blows 20% and hurries foes. Stones from the walls are ringed 1.6 s before they land (35).",
+      "Frostmarch keeps its thin ice and blizzards; the Pale Colossus cracks the ice and calls the winter down.",
+      "Live in the campaign's battles on their regions' fields (The Ridge Fires, The Quarry Road, Protect the Workshops, The Forest Exodus, The Watchfires, The Hunter's Trail, The Wounded Road, The Last Sanctuary, The Mine Entrance, The Thousand Steps, The Trial of the Gate, The Bells of Dawn, The Market Road, The Council's Price, The Broken Circle, The Liberation of Dawnspire, Sable Crossing), and in Classic played on one of the campaign's battlefields. Not on Classic's open meadow, in the Tutorial, or in Freeplay unless the Sandbox's Battlefield puts it there."
+    ],
+    "title": "Regional terrain"
+  },
+  {
+    "lines": [
+      "Tactical pause: P or the II button. The field stands still; selecting, orders and formations still work and are carried out when it goes on.",
+      "Threat notices in the corner: troops down, veterans badly hurt, the castle or an objective under attack, a breach, bosses and elites, broken formations, wrecked emplacements, hazards. Each kind has its own cooldown; several troops down together are one line.",
+      "Battle report (on every end screen): the most effective soldiers, the highest damage, support, damage and kills by kind of unit, casualties and their causes, the fallen by name, gold earned and spent, promotions and deeds.",
+      "Army overview: I or the Army button. Filter by kind, rank, health, upgrade path, control group, order and what they're doing; sort; click to select one, or select all shown.",
+      "Upgrade previews: an upgrade card's tip shows what the next tier does to the numbers, and how many upgrades are left after.",
+      "Upgrade presets: the orders panel's More page saves a troop's build (in the order it was bought) as build A or B for its kind, and buys the next steps of it for other troops, as far as the gold goes.",
+      "Overlays (the View button; ` hides or shows them all): attack ranges, guard areas and posts, support auras, enemy routes, hazards and warned blows, formations, the ground round what's guarded, and Beacon light and gateway links.",
+      "Freeplay's Sandbox: custom waves (kinds, how many, level, where from, how quickly, as a warband, in a blizzard; three save slots) and test controls (promote the selected, revive and heal all, hold the enemies still)."
+    ],
+    "title": "Quality of life"
+  },
+  {
+    "lines": [
+      "Only for show: medals, titles, banners and codex entries, never an advantage in battle.",
+      "First Light: Win a campaign battle (Medal: the Ashwatch Star)",
+      "Beacon Bearer: Light a region's beacon (Title: Beacon Bearer)",
+      "No One Holds It Alone: Bring every faction into the Line (Banner: the Line's colours)",
+      "Twenty Waves: Hold twenty waves in Classic (Medal: the Iron Wall)",
+      "The Long Night: Hold fifty waves in Classic (Title: Unbroken)",
+      "Nobody Left Behind: Win a battle without losing a single soldier for good (at least five waves) (Medal: the Healer's Ribbon)",
+      "Living Legend: A soldier rises to Legendary (Codex: the Roll of Legends)",
+      "The Old Guard: Have five Veterans (or better) on the field at once (Banner: the Old Guard)",
+      "Shoulder to Shoulder: Keep a formation held for a full minute in battle (Medal: the Shield Wall)",
+      "On My Mark: Bring down an elite foe with Focus Fire (Title: Marshal of the Field)",
+      "Kingslayer: Defeat the Ogre King (Banner: the Broken Crown)",
+      "Ashfall: Defeat the Ash Marshal (Medal: the Ember)",
+      "Full Chorus: Win a battle with four or more Bards (Title: Maestro)",
+      "Steel and Nerve: Win a battle (five waves or more) with only Knights, Pikemen, Assassins and Martial Artists (Medal: the Crossed Blades)",
+      "Every Banner: Win a battle with all ten kinds of troop on the field (Banner: the Ten)",
+      "Untouched: Win a battle (five waves or more) with no troop ever downed (Medal: the Clean Shield)"
+    ],
+    "title": "Achievements"
+  }
+]

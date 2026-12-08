@@ -968,7 +968,7 @@ func checkpoint() -> void:
 		return
 	var army := []
 	for w in main.warrior_layer.get_children():
-		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null:
+		if w.is_queued_for_deletion() or w.summoned or w.clone_of != null or w.from_allies():   # (reinforcements and champions don't carry over)
 			continue
 		army.append(_unit_record(w))
 	cp_xp = main.battle_xp.duplicate()

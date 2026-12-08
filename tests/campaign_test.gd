@@ -1070,7 +1070,7 @@ func _regression() -> void:
 	var hud = main.hud
 	await create_timer(0.8).timeout
 	var names: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names == ["Campaign", "Classic", "Battle Modes", "Freeplay", "Tutorial", "Settings"], "R  the title menu: %s" % ", ".join(names))
+	check(names == ["Campaign", "Classic", "Expedition", "Battle Modes", "Freeplay", "Tutorial", "Settings", "Wardrobe"], "R  the title menu: %s" % ", ".join(names))
 	hud._show_cards("classic")
 	names = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
 	check(names == ["Easy", "Normal", "Hard", "Back"], "R  Classic opens the three difficulties: %s" % ", ".join(names))
@@ -1084,12 +1084,15 @@ func _regression() -> void:
 	check(not main.campaign and main.mission.is_empty() and main.gold == Data.START_GOLD, "R  Classic Normal: not a campaign, %d starting gold" % Data.START_GOLD)
 	var all_open := true
 	for k in Data.WARRIORS:
-		all_open = all_open and main.missions.allowed(k)
+		if k in main.missions.EXPANSION_KINDS:
+			all_open = all_open and not main.missions.allowed(k)   # (Beacon Tower, Runic Gateway: campaign only for now)
+		else:
+			all_open = all_open and main.missions.allowed(k)
 	for k in Data.ABILITIES:
 		all_open = all_open and main.missions.allowed("ability:" + k)
 	for p in 4:
 		all_open = all_open and main.missions.allowed("path:%d" % p)
-	check(all_open and main.missions.allowed("repair"), "R  ...every unit, ability, castle path and repair is open")
+	check(all_open and main.missions.allowed("repair"), "R  ...every unit (but the campaign-only Beacon and Gateway), ability, castle path and repair is open")
 	main.hiring._on_hire_pressed("archer")
 	main.hiring.hire_at(Vector2(300, 480))
 	check(main.battlefield.get_warriors().size() == 1 and main.battlefield.get_warriors()[0].kind == "archer", "R  ...an Archer can be hired")

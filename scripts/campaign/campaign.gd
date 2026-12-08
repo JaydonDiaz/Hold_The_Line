@@ -11,12 +11,16 @@ extends Node
 
 const CD = preload("res://scripts/data/campaign_data.gd")
 const Data = preload("res://scripts/data/data.gd")
-const VERSION := 4   # bump when the save's shape changes, and migrate older saves in _read
+const AD = preload("res://scripts/data/alliance_data.gd")
+const VERSION := 5   # bump when the save's shape changes, and migrate older saves in _read
 # 1: the first campaign save.  2: adds troop training (points and trained tiers).
 # 3: training is earned per unit by use (XP, points spent per path).
 # 4: the Mage and Frost Towers retired (the plain Tower, the Arcane Obelisk): their XP
 #    carried to their successors (MIGRATE_XP); training of any kind the game no longer
 #    knows is kept aside ("retired"), never dropped.
+# 5: Phase 4: the champions' records ("champions") and the Hall of Remembrance
+#    ("memorial": the fallen and the deeds). Older saves load with both empty. Operations
+#    won are in "completed" like any mission; the reinforcements open with "allies".
 # Retired kinds' XP goes to the kind that took their place: the same XP, so the same number
 # of training points, unspent (their paths are new), never more than full training. Nothing
 # goes to the troop that crewed them, so no troop is trained twice over.
@@ -37,6 +41,12 @@ var slot := 1                            # the save slot in use (1..SLOTS)
 var started_once := false   # the start screen (the splash and its Start button) has been passed this run
 var _to_slot := false
 var difficulty := "normal"
+var champions := {}   # Phase 4: champion id -> {"battles", "wins", "downs"} (game/alliance.gd)
+var memorial := {"fallen": [], "deeds": {}}   # the Hall of Remembrance: soldiers lost for good, and counted deeds
+const CHAMPION_KEYS := ["battles", "wins", "downs"]
+# Deeds counted battle by battle (the rest are read from the campaign as it stands: beacons
+# lit, peoples united, operations won).
+const DEED_KEYS := ["battles_won", "civilians", "allies_saved", "settlements", "commanders", "calls"]
 var completed: Array = []   # mission ids won
 var allies: Array = []      # FACTIONS keys that have joined the Line
 var flags := {}             # story flags (name -> true)
@@ -153,6 +163,8 @@ func reset() -> void:
 	spent = {}
 	retired = {}
 	held_towers = []
+	champions = {}
+	memorial = {"fallen": [], "deeds": {}}
 	last_battle = {}
 	op_state = {}
 	op_resume_zone = 0
@@ -265,7 +277,40 @@ func _read(cfg: ConfigFile) -> bool:
 		for kind in xp.keys():
 			if xp[kind] <= 0.0:
 				xp.erase(kind)
+	champions = {}
+	memorial = {"fallen": [], "deeds": {}}
+	if v >= 5:
+		_read_alliance(cfg)
 	return true
+
+
+## Version 5's records: each champion's battles, and the Hall of Remembrance. Anything odd is
+## dropped, never trusted.
+func _read_alliance(cfg: ConfigFile) -> void:
+	var ch = cfg.get_value("state", "champions", {})
+	if ch is Dictionary:
+		for id in ch:
+			if AD.CHAMPIONS.has(id) and ch[id] is Dictionary:
+				var rec := {}
+				for k in CHAMPION_KEYS:
+					var n = ch[id].get(k, 0)
+					rec[k] = maxi(int(n), 0) if (n is int or n is float) else 0
+				champions[id] = rec
+	var mem = cfg.get_value("state", "memorial", {})
+	if not mem is Dictionary:
+		return
+	var fallen = mem.get("fallen", [])
+	if fallen is Array:
+		for r in fallen:
+			if r is Dictionary and r.get("name") is String and Data.WARRIORS.has(str(r.get("kind", ""))):
+				memorial["fallen"].append({"name": r["name"], "kind": r["kind"], "rank": clampi(int(r.get("rank", 0)) if (r.get("rank", 0) is int or r.get("rank", 0) is float) else 0, 0, 4),
+						"battle": str(r.get("battle", "")), "cause": str(r.get("cause", "")), "wave": int(r.get("wave", 0)) if r.get("wave", 0) is int else 0})
+	var deeds = mem.get("deeds", {})
+	if deeds is Dictionary:
+		for k in DEED_KEYS:
+			var n = deeds.get(k, 0)
+			if (n is int or n is float) and int(n) > 0:
+				memorial["deeds"][k] = int(n)
 
 
 ## The strings in `list` that name something in `known` (anything else is dropped).
@@ -326,6 +371,8 @@ func save_game() -> bool:
 	cfg.set_value("state", "operation", op_state)
 	cfg.set_value("state", "retired", retired)
 	cfg.set_value("state", "held_towers", held_towers)
+	cfg.set_value("state", "champions", champions)
+	cfg.set_value("state", "memorial", memorial)
 	var tmp := save_path + ".tmp"
 	if cfg.save(tmp) != OK:
 		return false
@@ -361,6 +408,8 @@ func allows(key: String, lend: Array = []) -> bool:
 
 
 func _earned(key: String) -> bool:
+	if CD.MILESTONE_UNLOCKS.has(key):
+		return territories.has(CD.MILESTONE_UNLOCKS[key]) and secured(CD.MILESTONE_UNLOCKS[key])
 	for f in allies:
 		if (CD.FACTIONS[f]["unlocks"] as Array).has(key):
 			return true
@@ -377,6 +426,9 @@ func source_of(key: String) -> String:
 
 ## Why `key` is locked, for a tooltip or message: who has to join first.
 func lock_reason(key: String, lend: Array = []) -> String:
+	if CD.MILESTONE_UNLOCKS.has(key) and not lend.has(key) and not _earned(key):
+		var t: String = CD.MILESTONE_UNLOCKS[key]
+		return "Locked: secure %s" % String(territories[t]["name"]) if territories.has(t) else "Locked"
 	var f := source_of(key)
 	if f != "" and not allied(f) and not lend.has(key):
 		return "Locked: earn the alliance of %s (%s)" % [CD.FACTIONS[f]["name"], CD.FACTIONS[f]["home"]]
@@ -717,6 +769,53 @@ func next_mission(t: String) -> String:
 func playable_mission(t: String) -> String:
 	var m := next_mission(t)
 	return m if m != "" and mission_open(m) else ""
+
+
+## t's operations (alliance_data OPERATIONS) that can be played now, won or not: open as
+## soon as the territory is (before the battle they prepare, and after, to play again).
+func operations(t: String) -> Array:
+	return (territories[t].get("operations", []) as Array).filter(func(m): return missions.has(m) and mission_open(m))
+
+
+## The operations won that prepare mission m.
+func ops_won_for(m: String) -> Array:
+	return AD.OPERATIONS.keys().filter(func(op): return AD.OPERATIONS[op]["for"] == m and completed.has(op))
+
+
+## A champion led a battle (game/alliance.gd, when it ends; saved with the battle).
+func note_champion(id: String, won: bool, downs: int) -> void:
+	if not AD.CHAMPIONS.has(id):
+		return
+	var rec: Dictionary = champions.get(id, {"battles": 0, "wins": 0, "downs": 0})
+	rec["battles"] = int(rec.get("battles", 0)) + 1
+	rec["wins"] = int(rec.get("wins", 0)) + (1 if won else 0)
+	rec["downs"] = int(rec.get("downs", 0)) + downs
+	champions[id] = rec
+
+
+## A battle's part in the Hall of Remembrance: the soldiers it cost (service.gd's records)
+## and what was done (DEED_KEYS -> counts). Saved with the battle.
+func remember(battle: String, fallen: Array, deeds: Dictionary) -> void:
+	for r in fallen:
+		if r is Dictionary and Data.WARRIORS.has(str(r.get("kind", ""))):
+			memorial["fallen"].append({"name": str(r.get("name", "")), "kind": r["kind"], "rank": int(r.get("rank", 0)),
+					"battle": battle, "cause": str(r.get("cause", "")), "wave": int(r.get("wave", 0))})
+	for k in deeds:
+		if DEED_KEYS.has(k) and int(deeds[k]) > 0:
+			memorial["deeds"][k] = int(memorial["deeds"].get(k, 0)) + int(deeds[k])
+
+
+## Every deed the Hall shows, counted and read from the campaign.
+func deeds() -> Dictionary:
+	var out := {}
+	for k in DEED_KEYS:
+		out[k] = int(memorial["deeds"].get(k, 0))
+	out["beacons"] = territories.keys().filter(func(t): return beacon_lit(t)).size()
+	out["peoples"] = allies.size()
+	out["operations"] = AD.OPERATIONS.keys().filter(func(op): return completed.has(op)).size()
+	out["fallen"] = memorial["fallen"].size()
+	out["legends_lost"] = memorial["fallen"].filter(func(r): return int(r["rank"]) >= 4).size()
+	return out
 
 
 ## t's optional missions that can be played now (once its people have joined), won or not.

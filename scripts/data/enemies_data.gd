@@ -17,6 +17,8 @@ extends RefCounted
 #   enrage  below this share of its health it moves 35% faster and attacks 30% faster
 # breath = (Wyvern) breathes fire down on warriors as it flies over:
 #          {damage, radius of the splash, range, cooldown}
+# conceal = (Shadowstalker) it comes on hidden, at this concealment level (game/detection.gd).
+# stalk = (Shadowstalker) {prey, range, ambush}: see its entry.
 # bomb = (Sapper) heads for walls and blows itself up against the first wall or warrior
 #        it reaches: "wall" damage to walls, "units" to warriors, within "radius".
 # ranged = (Skeleton Archer) {range, speed}: stops once a troop or the castle wall is within
@@ -71,7 +73,7 @@ extends RefCounted
 # mending the horde, a Bard's songs driving the horde on.
 # SQUADS: the horde's own pairings, marching in together (one after another in a wave):
 #   each {name, from, every, kinds}: in Classic from wave `from`, on waves where
-#   (wave - from) % every == 0. A mission's "squads" {wave: [squad names]} sends them too.
+#   (wave - from) % every == 0 (at most three a wave: the first three listed that are due). A mission's "squads" {wave: [squad names]} sends them too.
 # tier ranks how dangerous an enemy type is; "Strongest" targeting goes for the highest.
 const SQUADS := {
 	"Hunting Pack": {"from": 8, "every": 3, "kinds": ["drummer", "wolf", "wolf", "wolf", "goblin"]},
@@ -83,6 +85,12 @@ const SQUADS := {
 	"Death From Above": {"from": 14, "every": 6, "kinds": ["bat", "bat", "bat", "bat", "wyvern"]},
 	"Grave Procession": {"from": 16, "every": 6, "kinds": ["skeleton_archer", "skeleton_archer", "gravebinder", "skeleton_archer"]},
 	"Stolen Army": {"from": 22, "every": 6, "kinds": ["troll", "shieldbearer", "gravebinder", "shieldbearer"]},
+	# The second wave of the horde's kinds, each squad a few waves after its kinds first come.
+	"Beast Masters": {"from": 16, "every": 4, "kinds": ["beast_handler", "wolf", "wolf", "wolf", "wolf"]},
+	"Undermining": {"from": 17, "every": 5, "kinds": ["burrower", "burrower", "sapper", "sapper"]},
+	"Siege Train": {"from": 19, "every": 5, "kinds": ["shieldbearer", "siege_crew", "shieldbearer"]},
+	"Oathsworn Knives": {"from": 21, "every": 6, "kinds": ["oathbreaker", "shadowstalker", "shadowstalker"]},
+	"Runic Bulwark": {"from": 23, "every": 6, "kinds": ["runestone_golem", "boltflinger", "boltflinger"]},
 }
 
 
@@ -114,6 +122,56 @@ const ENEMIES := {
 			"drum": {"radius": 120.0, "every": 3.0, "speed": 0.25, "rate": 0.3, "time": 3.4,
 				"kinds": ["goblin", "wolf", "orc", "sapper", "shieldbearer", "boltflinger", "skeleton_archer"]},
 			"bounty": 12, "radius": 12.0, "scale": 2.5, "color": Color(0.6, 0.45, 0.3)},
+	# A shade of the horde, hidden (concealed, found by a troop close by, by being struck, or
+	# in a Beacon's light): it slips past the front line for the support troops behind it.
+	# stalk = {prey, range, ambush}: it hunts the nearest of the `prey` kinds within `range`,
+	# past anyone else in its way while unseen; its first blow on that prey lands `ambush` times over
+# (its first blow on anyone else uses it up).
+	"shadowstalker": {"tier": 3, "hp": 60, "speed": 48.0, "damage": 9.0, "cooldown": 0.9, "fights": true,
+			"conceal": 1, "stalk": {"prey": ["healer", "bard", "mage", "frost", "alchemist", "medbay"], "range": 240.0, "ambush": 2.5},
+			"bounty": 12, "radius": 11.0, "scale": 2.4, "color": Color(0.35, 0.25, 0.45)},
+	# A fallen priest of the old alliance, its oaths broken: it stands and marks a ring on the
+	# ground (a telegraph, `wind` seconds), then the rite lands: troops in the ring are sundered
+	# for `time` seconds (others' buffs off them, wards muted, healing halved), and can't be
+	# again for a while after. Only ever aimed where there's something to cut; a stun, freeze or
+	# knock breaks it off. sunder = {range, radius, wind, time, every}.
+	"oathbreaker": {"tier": 3, "hp": 95, "speed": 30.0, "damage": 6.0, "cooldown": 1.2, "fights": true,
+			"sunder": {"range": 190.0, "radius": 70.0, "wind": 1.6, "time": 5.0, "every": 10.0},
+			"bounty": 14, "radius": 12.0, "scale": 2.6, "color": Color(0.4, 0.12, 0.18)},
+	# A goblin sapper with a miner's lamp and claws: walks in, then past `dig_y` digs down
+	# (`dig` s, a moment to catch it) and goes under the field (no troop sees or touches it;
+	# walls and lines don't stop it), its mound of churned earth showing where, toward a spot
+	# `short` of the castle wall (or by its objective). There the ground heaves (`surface` s)
+	# and it comes up, dazed `dazed` s and taking `vuln` more. A troop on its mound (within
+	# `catch`) digs it out early, dazed `caught` s longer: intercept it with mobile troops.
+	"burrower": {"tier": 3, "hp": 85, "speed": 34.0, "damage": 10.0, "cooldown": 1.1, "fights": true,
+			"burrow": {"dig_y": 150.0, "dig": 0.8, "speed": 58.0, "short": 170.0, "surface": 1.0, "dazed": 2.0, "caught": 1.5, "vuln": 0.5, "catch": 30.0},
+			"bounty": 13, "radius": 12.0, "scale": 2.5, "color": Color(0.5, 0.38, 0.25)},
+	# A goblin beast-master with a whip and a horn: the beasts within `radius` are in its hand
+	# (they fight, bite `bite`, run `pace` faster, and go together after the troop it marks
+	# every `every` s: the most cut off and worn down within `seek`). Kill it and they're
+	# wild again, and scattered for `scatter` s (no pack, slower).
+	"beast_handler": {"tier": 3, "hp": 70, "speed": 36.0, "damage": 6.0, "cooldown": 1.1, "fights": true,
+			"handler": {"radius": 170.0, "every": 4.0, "bite": 7.0, "pace": 0.12, "scatter": 4.0, "beasts": ["wolf"], "seek": 320.0},
+			"bounty": 14, "radius": 12.0, "scale": 2.5, "color": Color(0.55, 0.4, 0.3)},
+	# Old dwarven stonework, its runes turned to the horde: magic, ki and ice are mostly turned
+	# aside (`resist`), blasts crack it (`blunt` more). With troops close it rears up for a
+	# Rune Quake (a ring on the ground: `wind` s to get out), then its runes lie open for
+	# `exposed` s: it stands, and everything bites `open` more. Bring blades and magic both.
+	"runestone_golem": {"tier": 4, "hp": 280, "speed": 20.0, "damage": 18.0, "cooldown": 1.8, "fights": true, "knock": 0.3, "cc": 0.6,
+			"wall_damage": 30.0,
+			"golem": {"resist": 0.7, "blunt": 0.25, "open": 0.5, "exposed": 3.5,
+				"quake": {"radius": 85.0, "wind": 1.3, "damage": 22.0, "push": 40.0, "stun": 0.4, "every": 9.0}},
+			"bounty": 26, "radius": 18.0, "scale": 3.4, "color": Color(0.5, 0.52, 0.55)},
+	# A goblin crew hauling a mangonel: it stops `stand` short of the castle (or in range of
+	# its objective) and puts the engine up (`build` s: every hit sets it back `setback` s, a
+	# stun or knock more), then lobs a stone every `every` s (in the air `flight` s, its
+	# landing ringed) at your emplacements and walls in `range`, else the castle. After `shots`
+	# it leaves the engine and comes on. Sally out to stop it.
+	"siege_crew": {"tier": 4, "hp": 140, "speed": 24.0, "damage": 6.0, "cooldown": 1.2, "fights": true, "wall_damage": 6.0,
+			"siege": {"stand": 330.0, "build": 4.0, "setback": 0.5, "range": 360.0, "every": 4.5, "flight": 1.3,
+				"damage": 32.0, "castle": 16.0, "troop": 10.0, "splash": 34.0, "shots": 10},
+			"bounty": 22, "radius": 15.0, "scale": 2.7, "color": Color(0.55, 0.45, 0.3)},
 	# A goblin with a great crossbow: slow to wind, but its bolt goes through a line of troops.
 	"boltflinger": {"tier": 3, "hp": 45, "speed": 32.0, "damage": 22.0, "wall_damage": 10.0, "cooldown": 3.6, "fights": true,
 			"ranged": {"range": 200.0, "speed": 520.0, "pierce": 4, "falloff": 0.2},
@@ -169,6 +227,88 @@ const ENEMIES := {
 			"charge": {"cooldown": 10.0, "min": 60.0, "range": 210.0, "speed": 230.0, "damage": 40.0, "push": 60.0, "stun": 1.0},
 			"enrage": 0.35,
 			"bounty": 400, "radius": 26.0, "scale": 5.0, "color": Color(0.6, 0.25, 0.15)},
+	# --- Regional minibosses (Phase 3): the Ogre King's commanders, one for each region he's
+	# taken. Bosses (a health bar, hard to shift, no elites), each with abilities of its own in
+	# scripts/enemies/minibosses.gd ("mini": its type and numbers), every one shown before it
+	# lands. "intro" is said as it takes the field. None is in a wave, Classic's rotation or a
+	# mission yet (that's the integration step); Freeplay and the Sandbox can call them.
+	# The Hollowfang (Greenwood): a huge corrupted wolf. It marks the most cut-off troop it can
+	# find and hunts it; now and then it howls (a moment rearing back) and wolves come out of
+	# the woods at the field's edges; and it slips into the undergrowth (hidden, quicker) to
+	# stalk its mark, then pounces down a line marked on the ground. Keep troops together,
+	# keep reserves to answer the howl, and light it up with a Beacon.
+	"hollowfang": {"tier": 6, "name": "The Hollowfang", "hp": 1400, "speed": 52.0, "damage": 28.0, "cooldown": 1.1, "fights": true,
+			"cc": 0.4, "knock": 0.2, "wall_damage": 30.0, "boss": true, "region": "greenwood",
+			"intro": "The Hollowfang is loose in the Greenwood! Keep your troops together: it hunts the stragglers.",
+			"mini": {"type": "hollowfang",
+				"hunt": {"seek": 360.0, "every": 5.0},
+				"howl": {"every": 15.0, "first": 6.0, "wind": 1.0, "count": 3},
+				"vanish": {"every": 17.0, "first": 10.0, "time": 5.0, "speed": 1.5},
+				"pounce": {"range": 150.0, "wind": 0.8, "speed": 420.0, "damage": 45.0, "width": 26.0, "push": 50.0, "stun": 0.8}},
+			"bounty": 220, "radius": 24.0, "scale": 5.0, "color": Color(0.3, 0.28, 0.33)},
+	# The Iron Butcher (Deepdelve): a siege commander in plate. His armour takes most of every
+	# blow (`cut`) but wears down as it's hit (blasts and acid wear it far faster); broken, he
+	# takes everything until it's hammered back together (`reforge`). He goes for your walls
+	# and emplacements first; his Hammerfall (a ring on the ground, `wind` s) smashes troops
+	# apart and wrecks walls, and leaves him open (armour no use) for `exposed` s; and he calls
+	# up siege engines and sappers.
+	"iron_butcher": {"tier": 6, "name": "The Iron Butcher", "hp": 1500, "speed": 18.0, "damage": 40.0, "cooldown": 1.6, "fights": true,
+			"cc": 0.3, "knock": 0.0, "wall_damage": 90.0, "boss": true, "region": "deepdelve",
+			"intro": "The Iron Butcher marches on Deepdelve! His armour will turn your blades: break it with blasts and acid, then strike.",
+			"mini": {"type": "iron_butcher",
+				"armor": {"hp": 420.0, "cut": 0.6, "wear": 0.4, "blast": 1.6, "acid": 1.5, "reforge": 10.0, "back": 0.5},
+				"hammer": {"every": 9.0, "first": 4.0, "wind": 1.2, "radius": 70.0, "reach": 60.0, "damage": 50.0, "walls": 220.0, "push": 75.0, "stun": 1.0, "exposed": 3.0},
+				"forts": 280.0,
+				"engines": {"every": 28.0, "first": 12.0, "kinds": ["siege_crew", "sapper", "sapper"]}},
+			"bounty": 240, "radius": 24.0, "scale": 5.0, "color": Color(0.45, 0.42, 0.42)},
+	# The Mourning Hand (Mercy Vale): a necromancer-commander (a Gravebinder's arts: it keeps
+	# back, calls up Skeleton Archers and raises your fallen). Its Blight rings a patch (on your
+	# Healers and Medic Bays first) and rots it for `time` s: troops in it are hurt and healing
+	# on them turns to harm. Its Death Knell drains your downed troops near it, so they're
+	# lost sooner. Get the downed out and the healers clear, and get at it.
+	"mourning_hand": {"tier": 6, "name": "The Mourning Hand", "hp": 1150, "speed": 20.0, "damage": 14.0, "wall_damage": 20.0, "cooldown": 1.4, "fights": true,
+			"cc": 0.4, "knock": 0.3, "boss": true, "region": "mercyvale",
+			"intro": "The Mourning Hand comes for Mercy Vale! It rots the ground your healers stand on, and claims your fallen.",
+			"necro": {"reach": 260.0, "keep_back": 180.0, "summon_every": 14.0, "summon_count": 2, "summon_max": 4,
+				"raise_base": 2.0, "raise_per_gold": 0.01, "raise_max": 8.0, "max_raised": 3,
+				"corrupt": {"hp": 0.6, "damage": 0.6, "rate": 0.75, "heal": 0.5}},
+			"mini": {"type": "mourning_hand",
+				"blight": {"every": 11.0, "first": 5.0, "wind": 1.3, "radius": 70.0, "time": 7.0, "dps": 5.0, "range": 320.0},
+				"knell": {"radius": 280.0, "drain": 1.0}},
+			"bounty": 220, "radius": 20.0, "scale": 4.4, "color": Color(0.25, 0.22, 0.3)},
+	# The Pale Colossus (Frostmarch): a frost giant. Heavy enough to crack thin ice by walking
+	# on it, and its stomp (a ring, the boss's warning) cracks any in reach. Its Frost Field
+	# rings the thickest knots of troops, then freezes the ground there for `time` s (stunned
+	# as it lands, slowed while in it): spread out and move. And it calls the winter down
+	# (a blizzard's gust, warned of).
+	"pale_colossus": {"tier": 6, "name": "The Pale Colossus", "hp": 2000, "speed": 14.0, "damage": 50.0, "cooldown": 2.0, "fights": true,
+			"cc": 0.3, "knock": 0.0, "wall_damage": 100.0, "boss": true, "region": "frostmarch",
+			"intro": "The Pale Colossus strides out of the north! Its stomp cracks the ice, and the ground freezes where your troops crowd.",
+			"stomp": {"damage": 40.0, "radius": 90.0, "cooldown": 8.0, "push": 60.0, "stun": 1.0},
+			"cleave": {"reach": 32.0, "arc": 1.9},
+			"mini": {"type": "pale_colossus",
+				"frost": {"every": 10.0, "first": 5.0, "wind": 1.4, "radius": 55.0, "count": 2, "range": 380.0, "time": 7.0, "slow": 0.5, "stun": 0.8, "damage": 15.0},
+				"winter": {"every": 35.0, "first": 10.0, "warn": 3.0}},
+			"bounty": 260, "radius": 28.0, "scale": 5.6, "color": Color(0.75, 0.85, 0.95)},
+	# The Forsaken Magister (the Arcane Spires): once of the Conclave. It casts fire, then
+	# lightning, then the arcane beam, round and round (the colour at its staff says which,
+	# while it charges); the beam also strips the wards off troops round its mark. After every
+	# `after` spells it's drained for `time` s (it stands, and takes `vuln` more): that's the
+	# moment. Now and then (or with a blade on it) it blinks to another of its marked spots,
+	# the rune circle showing where first.
+	"forsaken_magister": {"tier": 6, "name": "The Forsaken Magister", "hp": 1100, "speed": 22.0, "damage": 10.0, "wall_damage": 10.0, "cooldown": 1.2, "fights": true,
+			"cc": 0.4, "knock": 0.2, "boss": true, "region": "spires",
+			"intro": "The Forsaken Magister has turned on the Spires! Fire, lightning, then the arcane: strike while it's drained.",
+			"cast": {"range": 240.0, "charge": 1.4, "cooldown": 2.2, "cycle": ["fire", "lightning", "arcane"],
+				"lightning": {"damage": 26.0, "jumps": 5, "chain_r": 80.0, "falloff": 0.12},
+				"fire": {"dps": 34.0, "time": 2.0, "range": 140.0, "arc": 0.55, "tick": 0.25},
+				"arcane": {"damage": 110.0, "cap": 0.5}},
+			"mini": {"type": "forsaken_magister",
+				"blink": {"every": 11.0, "first": 8.0, "wind": 0.8, "near": 40.0,
+					"spots": [[0.2, 230.0], [0.8, 230.0], [0.5, 160.0], [0.3, 360.0], [0.7, 360.0]]},
+				"spent": {"after": 3, "time": 4.0, "vuln": 0.6},
+				"dispel": {"radius": 90.0}},
+			"bounty": 230, "radius": 18.0, "scale": 4.4, "color": Color(0.45, 0.3, 0.6)},
 	# Final boss: comes for the line once wave 20 (and every 10th wave after) is beaten.
 	"ogre_king": {"tier": 6, "name": "The Ogre King", "hp": 10000, "speed": 15.0, "damage": 60.0, "cooldown": 1.8, "fights": true, "cc": 0.3, "knock": 0.0,
 			"wall_damage": 120.0, "boss": true,

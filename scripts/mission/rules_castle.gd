@@ -911,7 +911,7 @@ func _pan() -> void:
 	for w in main.warrior_layer.get_children():
 		if w.is_queued_for_deletion():
 			continue
-		if w.data.get("emplacement", false) and w.down_timer <= 0.0 and not w.summoned:
+		if w.data.get("emplacement", false) and w.down_timer <= 0.0 and not w.summoned and not w.from_allies():
 			through.append([_unit_record(w), last + 0.6])
 		elif w.down_timer > 0.0:
 			left += 1

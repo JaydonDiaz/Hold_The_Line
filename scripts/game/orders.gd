@@ -8,6 +8,11 @@ const Warrior = preload("res://scripts/troops/warrior.gd")
 var main: Main
 
 var help_calls := {}      # troop calling for help (in danger) -> seconds the call lasts if it isn't renewed
+var pick_mode := ""       # waiting for a click on the field for an order: "focus" (an enemy), "protect" (a troop), "fallback" (a spot)
+var pick_units := []      # ...the troops it's for
+var pick_arg = null       # ...and anything else it needs (a control group's number, for "rally")
+const RETREAT_LEVELS := [0.0, 0.25, 0.4, 0.6]   # Self-Preservation: fall back below this share of health (0: fight on)
+const FALLBACK_DEPTH := 150.0   # Fall Back with no point set: this far back from its post
 const CALL_LINGER := 1.2
 ## Ready-made Guard Areas, as shares of the ground troops stand on (across the field, and
 ## from the top of it down to the castle): the front half, either flank (with a little of
@@ -77,13 +82,39 @@ func give_order(field: String, value, units: Array = []) -> void:
 					w.retreating = false
 			"call_help":
 				w.call_help = value
+			"retreat_at":
+				# Self-Preservation: 0 fights on; otherwise it falls back below that share of health.
+				if w.is_emplacement() or w.wall_guard:
+					continue
+				if float(value) <= 0.0:
+					w.danger_mode = "fight"
+					w.retreating = false
+				else:
+					w.danger_mode = "fall_back"
+					w.retreat_at = float(value)
+			"reserve":
+				if w.is_emplacement() or w.wall_guard:
+					continue
+				w.reserve = bool(value)
+				if w.reserve:
+					w.target = null
+					w.answer = "ignore"
+			"return_post":
+				if w.is_emplacement() or w.wall_guard:
+					continue
+				w.return_post = bool(value)
+			"flank":
+				if not w.is_melee() or w.data.get("pike", false):
+					continue   # (a Pikeman holds his front; only blades go round)
+				w.flank = bool(value)
 			"answer":
 				if w.is_emplacement() or w.wall_guard or w.is_mobile_healer():
 					continue   # (a Healer answers by its focus: In danger)
 				w.answer = value
 		if field != "priority":
 			main.last_orders[w.kind] = {"commit": w.commit, "move_mode": w.move_mode, "guard_area": w.guard_area,
-					"danger_mode": w.danger_mode, "call_help": w.call_help, "answer": w.answer}
+					"danger_mode": w.danger_mode, "call_help": w.call_help, "answer": w.answer,
+					"retreat_at": w.retreat_at, "return_post": w.return_post, "flank": w.flank}
 	if field == "priority" and value == "stay":
 		# Healers stay with the troops given the order with them; on their own, they wait
 		# for a click on the troop (or right-click one).
@@ -96,6 +127,130 @@ func give_order(field: String, value, units: Array = []) -> void:
 			main.hud.show_message("Click the troop for the Healer to stay with (Esc: cancel)")
 		else:
 			stay_with(healers, others)
+
+
+## Disengage: break off and go back to their posts, striking only what they pass.
+func disengage(units: Array = []) -> void:
+	units = _movers(units)
+	for w in units:
+		w.reserve = false
+		w.focus = null
+		w.answering = null
+		w.order_to(w.post)
+		w.ordered = true
+	if not units.is_empty():
+		main.effects.spawn_text(units[0].position + Vector2(0, -50), "Disengage!", Color(0.7, 0.95, 1.0))
+
+
+## Fall Back: to each one's fall-back point (set by hand, else behind its post). Their posts
+## move there: send them forward again by hand, or with Return.
+func fall_back(units: Array = []) -> void:
+	units = _movers(units)
+	for w in units:
+		var to: Vector2 = w.fallback_post
+		if to == Vector2.INF:
+			to = main.hiring._clamp_post(w.post + Vector2(0, FALLBACK_DEPTH))
+		w.reserve = false
+		w.focus = null
+		w.answering = null
+		w.order_to(main.paths.open_spot(to))
+	if not units.is_empty():
+		main.effects.spawn_text(units[0].position + Vector2(0, -50), "Fall back!", Color(1.0, 0.75, 0.35))
+
+
+## Into battle: out of reserve, with no focus left over.
+func release(units: Array = []) -> void:
+	units = _movers(units)
+	for w in units:
+		w.reserve = false
+	if not units.is_empty():
+		main.effects.spawn_text(units[0].position + Vector2(0, -50), "Into battle!", Color(1.0, 0.85, 0.4))
+
+
+func _movers(units: Array) -> Array:
+	if units.is_empty():
+		units = order_units()
+	return units.filter(func(w): return is_instance_valid(w) and not w.is_emplacement() and not w.wall_guard and w.kind != "barricade")
+
+
+## Waits for a click for an order: "focus" (on an enemy: Focus Fire), "protect" (on a troop:
+## Protect), "fallback" (a spot: their fall-back point). Esc or right-click cancels.
+func start_pick(mode: String, units: Array = [], arg = null) -> void:
+	pick_arg = arg
+	if units.is_empty():
+		units = order_units()
+	if mode == "focus":
+		units = units.filter(func(w): return w.uses_targeting())
+	elif mode == "link":
+		units = units.filter(func(w): return w.kind == "gateway")
+	else:
+		units = _movers(units)
+	if units.is_empty():
+		return
+	pick_mode = mode
+	pick_units = units
+	main.hud.show_message({"focus": "Click the enemy to focus fire on (Esc: cancel)", "protect": "Click the troop to protect (Esc: cancel)",
+			"fallback": "Click where they fall back to (Esc: cancel)", "rally": "Click this group's rally point (Esc: cancel)",
+			"link": "Click the Runic Gateway to link to (Esc: cancel)"}[mode])
+
+
+## The click for the order being picked. Returns true (it's taken the click either way).
+func pick_at(p: Vector2, ok: bool) -> bool:
+	var mode := pick_mode
+	var units := pick_units.filter(func(w): return is_instance_valid(w) and not w.is_queued_for_deletion())
+	pick_mode = ""
+	pick_units = []
+	if not ok:
+		return true
+	match mode:
+		"focus":
+			var e = main.battlefield.enemy_at(p)
+			if e == null:
+				main.hud.show_message("No enemy there")
+				return true
+			focus_fire(e, units)
+		"protect":
+			var ally = main.formation_ctl._warrior_at(p, Warrior.RADIUS + 10.0)
+			if ally == null or units.has(ally) or ally.kind == "barricade":
+				main.hud.show_message("No troop there to protect")
+				return true
+			protect_unit(ally, units)
+		"rally":
+			main.groups.set_rally(int(pick_arg), p)
+		"link":
+			var other = main.formation_ctl._warrior_at(p, Warrior.RADIUS + 14.0)
+			if other == null or other.kind != "gateway" or units.has(other):
+				main.hud.show_message("No other Runic Gateway there")
+				return true
+			main.gateways.link(units[0], other)
+			main.effects.spawn_text(other.position + Vector2(0, -60), "Linked", Color(0.75, 0.6, 1.0))
+		"fallback":
+			for w in units:
+				w.fallback_post = main.hiring._clamp_post(p)
+			main.effects.spawn_text(p + Vector2(0, -20), "Fall-back point", Color(1.0, 0.75, 0.35))
+	return true
+
+
+func focus_fire(e, units: Array) -> void:
+	for w in units:
+		w.focus = e
+		w.reserve = false
+		w.retarget_timer = 0.0
+	if not units.is_empty():
+		main.effects.spawn_text(e.position + Vector2(0, -36), "Focus fire!", Color(1.0, 0.5, 0.4))
+
+
+## Protect: keep by `ally` and go for whatever comes at it first.
+func protect_unit(ally, units: Array) -> void:
+	var fighters := units.filter(func(w): return not w.is_mobile_healer())
+	for w in fighters:
+		w.protect = ally
+		w.priority = "protect"
+		w.target = null
+	main.formation_ctl.set_follow(ally, units)
+	var healers := units.filter(func(w): return w.is_mobile_healer())
+	if not healers.is_empty():
+		stay_with(healers, [ally])
 
 
 ## A troop in danger calls for help (renewed each frame it's still in danger; a call

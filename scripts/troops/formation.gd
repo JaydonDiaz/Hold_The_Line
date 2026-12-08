@@ -12,14 +12,53 @@ extends RefCounted
 ## posts). A formation going through a gap or a door takes up a temporary column
 ## (travel), keeping its own layout to go back to.
 
-const LAYOUTS := ["shield_wall", "wedge", "column", "escort"]
-const NAMES := {"shield_wall": "Shield Wall", "wedge": "Wedge", "column": "Travel Column", "escort": "Convoy Escort", "custom": "Custom"}
+const LAYOUTS := ["shield_wall", "phalanx", "wedge", "square", "skirmish", "crescent", "column", "escort"]
+const NAMES := {"shield_wall": "Shield Wall", "phalanx": "Phalanx", "wedge": "Wedge", "square": "Defensive Square",
+		"skirmish": "Skirmish Line", "crescent": "Crescent", "column": "Travel Column", "escort": "Convoy Escort", "custom": "Custom"}
+const SHORT := {"shield_wall": "Shield Wall", "phalanx": "Phalanx", "wedge": "Wedge", "square": "Square", "skirmish": "Skirmish",
+		"crescent": "Crescent", "column": "Column", "escort": "Escort"}
 const TIPS := {
 	"shield_wall": "Knights and Martial Artists in a line at the front, ranged troops behind them, Healers and Bards at the back",
 	"wedge": "The strongest fighter at the point, the other fighters down its sides, ranged troops and support inside behind",
 	"column": "Two abreast, fighters first: for gaps, corridors and doors",
 	"escort": "Round the wagon or ram it follows: fighters at its front corners and sides, ranged troops beside it, support behind; the road ahead kept clear",
+	"phalanx": "Pikemen behind a front of blades, their pikes reaching past it: they catch what charges in and thrust from the second rank. Slower to move",
+	"square": "Fighters all round the outside, ranged troops and support safe in the middle. Packed close: area attacks hurt it more",
+	"skirmish": "A loose, wide line: area blasts, chains and piercing shots catch fewer at once, but quick foes slip through the gaps",
+	"crescent": "A curve with its horns forward: foes coming on are struck from three sides. The middle is thin",
 }
+## What each formation gives, while it's held (see `bonus_for`): only its members standing
+## in their places, with the make-up it needs (BONUS_NEEDS). None for Convoy Escort or Custom.
+##   front_cut / flank_cut / all_cut   less damage from blows and shots from in front / the
+##                sides and back / anywhere (shares); negative: more
+##   area_cut     less from area attacks (blasts, slams, explosions)
+##   damage       more damage dealt; "advancing": only while it's on the move (or just was)
+##   speed        move speed multiplier; pike: a Pikeman's caught foes hit this much harder
+const BONUSES := {
+	"shield_wall": {"front": {"front_cut": 0.15, "flank_cut": -0.10}, "behind": {"front_cut": 0.25}},
+	"phalanx": {"all": {"front_cut": 0.10, "speed": 0.85}, "pike": {"pike": 1.2}},
+	"wedge": {"front": {"damage": 0.12, "advancing": true, "flank_cut": -0.15}, "behind": {"flank_cut": -0.15}},
+	"square": {"front": {"all_cut": 0.10, "area_cut": -0.25}, "behind": {"all_cut": 0.25, "area_cut": -0.25}},
+	"skirmish": {"all": {"area_cut": 0.35}},
+	"crescent": {"all": {"damage": 0.10}, "centre": {"front_cut": -0.10}},
+	"column": {"all": {"speed": 1.15, "front_cut": -0.15}},
+}
+## What a formation needs to give its bonus: at least `members`, so many fighters at the front,
+## pikemen, or troops inside the ring.
+const BONUS_NEEDS := {
+	"shield_wall": {"members": 3, "front": 2, "text": "two fighters in front"},
+	"phalanx": {"members": 3, "pikes": 2, "text": "two Pikemen"},
+	"wedge": {"members": 3, "front": 1, "text": "a fighter at the point"},
+	"square": {"members": 5, "front": 4, "inner": 1, "text": "four fighters round someone"},
+	"skirmish": {"members": 3, "text": "three troops"},
+	"crescent": {"members": 4, "text": "four troops"},
+	"column": {"members": 2, "text": "two troops"},
+}
+const HOLD_IN := 0.7       # held: this share of its members in place...
+const HOLD_FOR := 1.0      # ...for this long
+const BREAK_BELOW := 0.5   # broken when fewer than this share are (scattered, fallen, thrown)
+const IN_SLOT := 30.0      # a member this near its place counts as in it for the bonus
+const SKIRMISH_GAP := 1.9  # Skirmish Line: troops this many times further apart
 const ACROSS := 40.0        # spacing along a line (a troop's width and a little)
 const ROW := 48.0           # spacing between rows
 const PIKE_ROW := 30.0      # Pikemen behind the front line: this close, so their pikes reach past it
@@ -35,6 +74,12 @@ var follow = null           # objective anchor: the wagon or ram it goes with
 var slots := {}             # member (warrior) -> Vector2 offset in the formation's frame
 var travel := false         # in a temporary column (a door, a gap): `slots` kept for after
 var travel_slots := {}
+var held := false           # its bonus is on (see formations._formations_step)
+var held_t := 0.0           # how long it's been in shape (to be held)
+var moved_t := 9.0          # seconds since it was last ordered somewhere (a Wedge's momentum)
+var was_held := false       # it was held and fell apart (a notice says so)
+var held_for := 0.0         # how long it's been held in battle (an achievement at a minute)
+var told_long := false
 
 
 func right() -> Vector2:
@@ -117,6 +162,57 @@ func lay_out(kind: String, troops: Array, follow_r := 30.0) -> void:
 				y += ROW * 0.85
 				per += 1
 			_assign(inner, rows)
+		"phalanx":
+			# Pikemen in the second rank right behind the blades (PIKE_ROW: their pikes reach
+			# past), or the front themselves with no blades; the rest behind.
+			var pikes: Array = by_role["front"].filter(func(w): return w.data.get("pike", false))
+			var blades: Array = by_role["front"].filter(func(w): return not w.data.get("pike", false))
+			var y := 0.0
+			if not blades.is_empty():
+				_line(blades, y, ACROSS * 0.95)
+				y += PIKE_ROW
+			if not pikes.is_empty():
+				_line(pikes, y, ACROSS * 0.9)
+				y += ROW
+			var back: Array = by_role["ranged"] + by_role["support"]
+			if not back.is_empty():
+				_line(back, y, ACROSS * 1.1)
+		"square":
+			# Fighters round a ring, the others inside it.
+			var outer: Array = by_role["front"]
+			var inner: Array = by_role["ranged"] + by_role["support"]
+			if outer.size() < 4:
+				var extra: Array = inner.slice(0, 4 - outer.size())
+				outer = outer + extra
+				inner = inner.slice(extra.size())
+			var side := maxf(ACROSS * 1.6, ACROSS * (ceilf(sqrt(float(maxi(inner.size(), 1)))) + 0.6))
+			var ring := []
+			for i in outer.size():
+				var t := float(i) / outer.size()
+				ring.append(Vector2(cos(t * TAU - PI / 2.0), sin(t * TAU - PI / 2.0)) * side * 0.72)
+			_assign(outer, ring)
+			var per := int(ceilf(sqrt(float(maxi(inner.size(), 1)))))
+			var spots := []
+			for i in inner.size():
+				spots.append(Vector2((i % per - (per - 1) / 2.0) * ACROSS * 0.8, (i / per - (ceilf(float(inner.size()) / per) - 1.0) / 2.0) * ACROSS * 0.8))
+			_assign(inner, spots)
+		"skirmish":
+			_line(by_role["front"] + by_role["ranged"], 0.0, ACROSS * SKIRMISH_GAP)
+			if not by_role["support"].is_empty():
+				_line(by_role["support"], ROW * 1.2, ACROSS * SKIRMISH_GAP)
+		"crescent":
+			# An arc, horns forward (front of the formation is up: y back), support behind its middle.
+			var arc: Array = by_role["front"] + by_role["ranged"]
+			var n := arc.size()
+			var spots := []
+			var span := maxf(1.0, n - 1.0) * ACROSS * 1.05
+			for i in n:
+				var x := (i - (n - 1) / 2.0) * ACROSS * 1.05
+				var k := (x / maxf(span * 0.5, 1.0))
+				spots.append(Vector2(x, -k * k * ROW * 1.1))
+			_assign(arc, spots)
+			if not by_role["support"].is_empty():
+				_line(by_role["support"], ROW, ACROSS)
 		"column":
 			var order: Array = by_role["front"] + by_role["ranged"] + by_role["support"]
 			var spots := []
@@ -208,6 +304,99 @@ func cohesion() -> float:
 		if not w.is_active() or w.target != null or w.position.distance_to(world(slot_of(w))) <= IN_PLACE:
 			n += 1
 	return float(n) / ms.size()
+
+
+## Whether these members have what the layout needs for its bonus ("" if so, else what's missing).
+func lacks() -> String:
+	var need: Dictionary = BONUS_NEEDS.get(layout, {})
+	if need.is_empty():
+		return "no bonus"
+	var ms := members().filter(func(w): return w.is_active())
+	var front := ms.filter(func(w): return role(w) == "front")
+	if ms.size() < int(need.get("members", 0)):
+		return "needs " + need["text"]
+	if front.size() < int(need.get("front", 0)):
+		return "needs " + need["text"]
+	if ms.filter(func(w): return w.data.get("pike", false)).size() < int(need.get("pikes", 0)):
+		return "needs " + need["text"]
+	if ms.size() - front.size() < int(need.get("inner", 0)):
+		return "needs " + need["text"]
+	return ""
+
+
+## Whether member `w` is in its place (on the march: in its place in the shape as it moves).
+func in_place(w, marching: bool, centre: Vector2) -> bool:
+	if not w.is_active():
+		return false
+	var spot := (centre + right() * slot_of(w).x - facing * slot_of(w).y) if marching else world(slot_of(w))
+	return w.position.distance_to(spot) <= IN_SLOT * (2.0 if marching else 1.0)
+
+
+## The part a member plays for the bonus: "front" (fighters in its front line), "behind"
+## (behind them), "pike", "centre" (a Crescent's middle).
+func bonus_part(w) -> Array:
+	var parts := ["all"]
+	var off := slot_of(w)
+	if role(w) == "front" and (layout != "shield_wall" or off.y < ROW * 0.5):
+		parts.append("front")
+	else:
+		parts.append("behind")
+	if w.data.get("pike", false):
+		parts.append("pike")
+	if layout == "crescent" and absf(off.x) < ACROSS * 1.2:
+		parts.append("centre")
+	return parts
+
+
+## Member w's bonus while the formation's held: its parts' bonuses, merged ({} for none).
+func bonus_for(w) -> Dictionary:
+	var b: Dictionary = BONUSES.get(layout, {})
+	var out := {}
+	for part in bonus_part(w):
+		for k in b.get(part, {}):
+			var v = b[part][k]
+			if v is bool:
+				out[k] = v
+			elif k == "speed" or k == "pike":
+				out[k] = float(out.get(k, 1.0)) * float(v)
+			else:
+				out[k] = float(out.get(k, 0.0)) + float(v)
+	if out.get("advancing", false) and moved_t > 4.0:
+		out.erase("damage")   # (a Wedge's momentum: only on the move, or just after)
+	out.erase("advancing")
+	return out
+
+
+## A formation's bonus in words (the orders panel's tips, the codex): what it needs, what it gives.
+static func bonus_text(k: String) -> String:
+	var need: Dictionary = BONUS_NEEDS.get(k, {})
+	if need.is_empty():
+		return ""
+	var parts := []
+	for part in BONUSES[k]:
+		var b: Dictionary = BONUSES[k][part]
+		var who: String = {"all": "all", "front": "the front", "behind": "those behind", "pike": "Pikemen", "centre": "the middle"}[part]
+		var bits := []
+		for stat in b:
+			var v = b[stat]
+			match stat:
+				"front_cut":
+					bits.append("%+d%% damage from the front" % roundi(-float(v) * 100.0))
+				"flank_cut":
+					bits.append("%+d%% from the sides and back" % roundi(-float(v) * 100.0))
+				"all_cut":
+					bits.append("%+d%% damage taken" % roundi(-float(v) * 100.0))
+				"area_cut":
+					bits.append("%+d%% from area attacks" % roundi(-float(v) * 100.0))
+				"damage":
+					bits.append("%+d%% damage%s" % [roundi(float(v) * 100.0), " on the advance" if b.get("advancing", false) else ""])
+				"speed":
+					bits.append("%+d%% speed" % roundi((float(v) - 1.0) * 100.0))
+				"pike":
+					bits.append("%+d%% on foes caught charging" % roundi((float(v) - 1.0) * 100.0))
+		if not bits.is_empty():
+			parts.append(who + ": " + ", ".join(bits))
+	return ". Held (members in place, %s, for a moment): %s" % [need["text"], "; ".join(parts)]
 
 
 ## For saving (a custom layout): each slot by the kind of troop in it.
