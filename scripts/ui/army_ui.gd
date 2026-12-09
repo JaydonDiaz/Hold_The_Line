@@ -125,7 +125,7 @@ func connect_main(main) -> void:
 func refresh(main) -> void:
 	var on: bool = main.started and not main.game_over
 	var right: float = hud.ui_w - GROUP_W - 6.0
-	var top: float = 46.0 if main.freeplay else 8.0   # (under Freeplay's bar)
+	var top: float = hud.freeplay_bar_h() + 8.0 if main.freeplay else 8.0   # (under Freeplay's bar)
 	pause_btn.visible = on
 	pause_btn.position = Vector2(right, top)
 	if pause_btn.text != (">" if main.modes.paused else "II"):
@@ -194,7 +194,7 @@ func _refresh_scouts(main, on: bool) -> void:
 ## The threat notices, under the ability bar (below the scouts' card when that's up).
 func _refresh_notices(main, on: bool) -> void:
 	var ls: Array = main.notices.lines if on else []
-	var top := 40.0 + (38.0 if main.freeplay else 0.0) + (30.0 if hud.boss_bar.visible else 0.0) + (scout_card.size.y + 30.0 if scout_card.visible else 0.0)
+	var top: float = 40.0 + (hud.freeplay_bar_h() if main.freeplay else 0.0) + (30.0 if hud.boss_bar.visible else 0.0) + (scout_card.size.y + 30.0 if scout_card.visible else 0.0)
 	for i in notice_labels.size():
 		var l: Label = notice_labels[i]
 		if i >= ls.size():

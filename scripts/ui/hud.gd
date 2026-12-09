@@ -131,6 +131,12 @@ var menu_dim: ColorRect = null   # the Menu's "Return to the menu?" box, while i
 var tabs_box := {}          # hire tab -> its buttons are laid out by _layout_hire
 var centered := []          # 640-wide overlays kept in the middle of the screen
 var freeplay_bar: Panel
+var freeplay_page := 0           # which page of the foe buttons is showing
+var freeplay_prev: Button
+var freeplay_next: Button
+const FREEPLAY_BAR_H := 54.0      # Freeplay's bar along the top, one row (what sits under it moves down)
+const FREEPLAY_TWO_ROWS_UNDER := 560.0   # narrower than this (a phone): the foes get a row of their own
+const FREEPLAY_ICON := 46.0       # each foe button: square, the picture large enough to tell apart
 var freeplay_clear: Button
 var hover_card: PanelContainer   # description of the unit under the mouse
 var hover_style: StyleBox
@@ -2291,20 +2297,29 @@ func show_freeplay_bar() -> void:
 	bar.add_theme_stylebox_override("panel", Forge.box("card"))
 	bar.position = Vector2(2, 2)
 	add_child(bar)
-	var minus := _button(bar, Vector2(4, 4), Vector2(28, 30), "-")
+	var minus := _button(bar, Vector2(4, 12), Vector2(28, 30), "-")
 	minus.tooltip_text = "Lower the wave level"
 	minus.pressed.connect(func(): freeplay_level_changed.emit(-1))
-	freeplay_level_label = _label(bar, Vector2(32, 8), Vector2(54, 24), Color(0.55, 0.8, 1.0), 15)
+	freeplay_level_label = _label(bar, Vector2(32, 16), Vector2(54, 24), Color(0.55, 0.8, 1.0), 15)
 	freeplay_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var plus := _button(bar, Vector2(86, 4), Vector2(28, 30), "+")
+	var plus := _button(bar, Vector2(86, 12), Vector2(28, 30), "+")
 	plus.tooltip_text = "Raise the wave level"
 	plus.pressed.connect(func(): freeplay_level_changed.emit(1))
+	# The foes a page at a time, big enough to tell apart (names in the tooltip); the
+	# arrows either side bring up the next or the last few.
+	freeplay_prev = _button(bar, Vector2.ZERO, Vector2(24, FREEPLAY_ICON), "<")
+	freeplay_prev.tooltip_text = "The previous foes"
+	freeplay_prev.pressed.connect(func(): _freeplay_turn(-1))
+	freeplay_next = _button(bar, Vector2.ZERO, Vector2(24, FREEPLAY_ICON), ">")
+	freeplay_next.tooltip_text = "More foes"
+	freeplay_next.pressed.connect(func(): _freeplay_turn(1))
 	for kind in Data.ENEMIES:
-		# Too many enemy types for names to fit: just their pictures (names in the tooltip).
-		var b := _button(bar, Vector2.ZERO, Vector2(10, 30), "")
+		var b := _button(bar, Vector2.ZERO, Vector2(FREEPLAY_ICON, FREEPLAY_ICON), "")
 		b.icon = Sprites.frames(kind)[0]
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", int(FREEPLAY_ICON) - 8)
 		b.pressed.connect(func(): freeplay_spawn_pressed.emit(kind))
 		freeplay_spawn_buttons[kind] = b
 	freeplay_clear = _button(bar, Vector2.ZERO, Vector2(102, 30), "Clear field")
@@ -2313,17 +2328,58 @@ func show_freeplay_bar() -> void:
 	_layout_freeplay()
 
 
+## How many foe buttons fit on one page of Freeplay's bar.
+func _freeplay_per_page() -> int:
+	var room := ui_w - 120.0 - 114.0 - 2.0 * 28.0   # (the level, Clear field, the two arrows)
+	if _freeplay_two_rows():
+		room = ui_w - 12.0 - 2.0 * 28.0   # (a row of their own: just the arrows beside them)
+	return clampi(int((room + 3.0) / (FREEPLAY_ICON + 3.0)), 1, freeplay_spawn_buttons.size())
+
+
+func _freeplay_two_rows() -> bool:
+	return ui_w < FREEPLAY_TWO_ROWS_UNDER
+
+
+## How tall Freeplay's bar is: one row, or two on a narrow screen.
+func freeplay_bar_h() -> float:
+	return FREEPLAY_BAR_H + (FREEPLAY_ICON + 4.0 if _freeplay_two_rows() else 0.0)
+
+
+func _freeplay_pages() -> int:
+	var per := _freeplay_per_page()
+	return (freeplay_spawn_buttons.size() + per - 1) / per
+
+
+## Turns Freeplay's foe buttons a page on (dir 1) or back (-1), wrapping round.
+func _freeplay_turn(dir: int) -> void:
+	freeplay_page = posmod(freeplay_page + dir, _freeplay_pages())
+	_layout_freeplay()
+
+
 func _layout_freeplay() -> void:
-	freeplay_bar.size = Vector2(ui_w - 4, 38)
-	freeplay_clear.position = Vector2(ui_w - 114, 4)
-	var n := freeplay_spawn_buttons.size()
-	var w := minf((ui_w - 238.0 - 3.0 * (n - 1)) / n, 60.0)
+	freeplay_bar.size = Vector2(ui_w - 4, freeplay_bar_h())
+	freeplay_clear.position = Vector2(ui_w - 114, 12)
+	var per := _freeplay_per_page()
+	var pages := _freeplay_pages()
+	freeplay_page = clampi(freeplay_page, 0, pages - 1)
+	var y := (FREEPLAY_BAR_H - FREEPLAY_ICON) / 2.0
+	var left := 120.0
+	if _freeplay_two_rows():
+		y = FREEPLAY_BAR_H - 4.0   # (the second row, under the level and Clear field)
+		left = 6.0
+	freeplay_prev.position = Vector2(left, y)
+	freeplay_prev.visible = pages > 1
+	var x0 := left + (28.0 if pages > 1 else 0.0)
 	var i := 0
 	for kind in freeplay_spawn_buttons:
 		var b: Button = freeplay_spawn_buttons[kind]
-		b.position = Vector2(120 + i * (w + 3), 4)
-		b.size = Vector2(w, 30)
+		var slot := i - freeplay_page * per
+		b.visible = slot >= 0 and slot < per
+		b.position = Vector2(x0 + slot * (FREEPLAY_ICON + 3.0), y)
+		b.size = Vector2(FREEPLAY_ICON, FREEPLAY_ICON)
 		i += 1
+	freeplay_next.position = Vector2(x0 + per * (FREEPLAY_ICON + 3.0) + 1.0, y)
+	freeplay_next.visible = pages > 1
 
 
 func hide_mode_select() -> void:
