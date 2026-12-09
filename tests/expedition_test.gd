@@ -223,8 +223,10 @@ func _e() -> void:
 		rec["injured"] = true
 	trip.enter("n1_0")
 	check(trip.run["at"] == "n1_0" and trip.run["pending"]["kind"] == "event", "E  entering a stop brings up its choices")
-	check(trip.choose("heal:0.60") == "" and trip.run["army"].all(func(a): return is_equal_approx(float(a["hp"]), 0.8) and not a.has("injured")),
-			"E  rest: tending the wounded mends 60%, and they're not injured any more")
+	check(not trip.offer("n1_0").any(func(o): return o["key"].begins_with("heal")),
+			"E  rest: no healing on offer (troops are back to health soon after a battle starts)")
+	check(trip.choose("walls:1.2") == "" and is_equal_approx(float(trip.run["next"].get("castle", 1.0)), 1.2),
+			"E  rest: mending the walls makes the next castle 20% stronger")
 	check(trip.run["pending"].is_empty() and trip.run["done"].has("n1_0"), "E  ...one choice, and the stop is done")
 	check(trip.choose("xp:40") != "", "E  ...and nothing more can be had there")
 	# Training: three free upgrades, within the limits.
@@ -265,13 +267,27 @@ func _e() -> void:
 	# Ruins and wounded.
 	trip.run["route"]["nodes"]["n1_0"]["kind"] = "ruins"
 	trip.run["pending"] = {"node": "n1_0", "kind": "event", "taken": [], "choices": trip.offer("n1_0")}
-	trip.choose("walls")
-	check(float(trip.run["next"].get("castle", 1.0)) == 1.4, "E  ruins: the plans make the next castle stronger")
+	trip.run["next"] = {}
+	trip.choose("walls:1.4")
+	check(is_equal_approx(float(trip.run["next"].get("castle", 1.0)), 1.4), "E  ruins: the plans make the next castle stronger")
+	trip.run["route"]["nodes"]["n1_0"]["kind"] = "shrine"
+	trip.run["pending"] = {"node": "n1_0", "kind": "event", "taken": [], "choices": trip.offer("n1_0")}
+	trip.run["relics"] = []
+	trip.choose("pray")
+	check(is_equal_approx(float(trip.run["next"].get("castle", 1.0)), 1.4 * 0.7) and (trip.run["relics"] as Array).size() == 1,
+			"E  shrine: praying gives a relic and costs the next castle 30% (on top of the plans)")
+	var heals := []
+	for kind in ED.EVENTS:
+		trip.run["route"]["nodes"]["n1_0"]["kind"] = kind
+		for o in trip.offer("n1_0"):
+			if o["key"].begins_with("heal") or "health" in String(o["text"]) and not "castle" in String(o["text"]):
+				heals.append(kind + ": " + o["label"])
+	check(heals.is_empty(), "E  no stop offers troop healing or costs troop health %s" % str(heals))
 	trip.run["route"]["nodes"]["n1_0"]["kind"] = "wounded"
 	trip.run["pending"] = {"node": "n1_0", "kind": "event", "taken": [], "choices": trip.offer("n1_0")}
 	before = (trip.run["army"] as Array).size()
 	trip.choose("wounded")
-	check((trip.run["army"] as Array).size() == before + 2 and trip.run["army"][-1].get("injured", false), "E  wounded soldiers taken in: two more, hurt")
+	check((trip.run["army"] as Array).size() == before + 2, "E  wounded soldiers taken in: two more")
 
 
 # --- B ---

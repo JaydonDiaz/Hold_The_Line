@@ -25,7 +25,6 @@ extends RefCounted
 ##   "xp": mult             veterancy XP earned
 ##   "build": mult          emplacements' and walls' cost
 ##   "oath": true           the first troop downed each wave gets straight back up
-##   "rest": mult           healing at an Expedition's rest camp
 
 const MAX_HELD := 6
 const RARITY := {"common": 60, "rare": 30, "legendary": 10}
@@ -75,8 +74,8 @@ const RELICS := {
 		"text": "Troops learn 50% faster (veterancy XP).",
 		"lore": "Pinned on by Maren Hale herself.", "effect": {"xp": 1.5}},
 	"sanctuary_salve": {"name": "Sanctuary Salve", "rarity": "common", "kind": "support",
-		"text": "Healers heal 25% more, and rest camps mend half again as much.",
-		"lore": "Mercy Vale's recipe, never written down.", "effect": {"mods": {"kinds": ["healer"], "mod": {"damage": 1.25}}, "rest": 1.5}},
+		"text": "Healers heal 35% more.",
+		"lore": "Mercy Vale's recipe, never written down.", "effect": {"mods": {"kinds": ["healer"], "mod": {"damage": 1.35}}}},
 	"hawk_feather": {"name": "Hawk's Feather", "rarity": "common", "kind": "troop",
 		"text": "Archers reach 12% further.",
 		"lore": "From the Woodland Watch's oldest hawk.", "effect": {"mods": {"kinds": ["archer"], "mod": {"range": 1.12}}}},

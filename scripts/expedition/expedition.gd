@@ -452,9 +452,9 @@ func offer(id: String) -> Array:
 				out.append({"key": "buy:" + r, "label": RD.RELICS[r]["name"], "text": RD.RELICS[r]["text"], "cost": RD.PRICE[RD.RELICS[r]["rarity"]], "again": false})
 			for k in _kinds(rng, 2):
 				out.append({"key": "hire:" + k, "label": "Hire a %s" % Data.WARRIORS[k]["name"], "text": "Joins the army", "cost": int(Data.WARRIORS[k]["cost"]), "again": true})
-			out.append({"key": "heal:1.0", "label": "Field surgeon", "text": "Every troop back to full health", "cost": 60, "again": false})
+			out.append({"key": "walls:1.4", "label": "Hire masons", "text": "The next castle has 40% more health", "cost": 60, "again": false})
 		"rest":
-			out.append({"key": "heal:%.2f" % (0.6 * _rest()), "label": "Tend the wounded", "text": "Every troop mends %d%% of its health" % roundi(60 * _rest()), "cost": 0})
+			out.append({"key": "walls:1.2", "label": "Mend the walls", "text": "The next castle has 20% more health", "cost": 0})
 			out.append({"key": "xp:40", "label": "Drill", "text": "Every soldier gains 40 XP", "cost": 0})
 			out.append({"key": "free:pikeman", "label": "Take on a recruit", "text": "A Pikeman joins, for nothing", "cost": 0})
 		"training":
@@ -462,7 +462,7 @@ func offer(id: String) -> Array:
 			out.append({"key": "xp:70", "label": "Hard drills", "text": "Every soldier gains 70 XP", "cost": 50})
 		"ruins":
 			out.append({"key": "gold:%d" % (70 + rng.randi() % 60), "label": "Salvage", "text": "Carry off what's in the storeroom", "cost": 0})
-			out.append({"key": "walls", "label": "Take the plans", "text": "The next castle has 40% more health", "cost": 0})
+			out.append({"key": "walls:1.4", "label": "Take the plans", "text": "The next castle has 40% more health", "cost": 0})
 		"envoy":
 			var f: Array = ["archer", "assassin", "healer", "frost", "bard", "alchemist", "martial", "mage"]
 			var picks := []
@@ -473,23 +473,16 @@ func offer(id: String) -> Array:
 			for k in picks:
 				out.append({"key": "free:" + k, "label": "A %s" % Data.WARRIORS[k]["name"], "text": "Joins the army, already trained once", "cost": 0, "trained": true})
 		"wounded":
-			out.append({"key": "wounded", "label": "Take them in", "text": "A Knight and an Archer join, badly hurt", "cost": 0})
+			out.append({"key": "wounded", "label": "Take them in", "text": "A Knight and an Archer join", "cost": 0})
 			out.append({"key": "thanks", "label": "Give them supplies", "text": "They'll press a keepsake on you (a relic)", "cost": 50})
 		"shrine":
-			out.append({"key": "pray", "label": "Pray", "text": "A relic, but every troop loses a third of its health", "cost": 0})
-			out.append({"key": "heal:0.5", "label": "Leave an offering", "text": "Every troop mends half its health", "cost": 40})
+			out.append({"key": "pray", "label": "Pray", "text": "A relic, but the next castle has 30% less health", "cost": 0})
+			out.append({"key": "xp:50", "label": "Leave an offering", "text": "Every soldier gains 50 XP", "cost": 40})
 		"relic":
 			for r in offer_relics(int(n["seed"]), 3):
 				out.append({"key": "take:" + r, "label": RD.RELICS[r]["name"], "text": RD.RELICS[r]["text"], "cost": 0})
 	out.append({"key": "leave", "label": "Move on", "text": "", "cost": 0})
 	return out
-
-
-func _rest() -> float:
-	var m := 1.0
-	for r in run["relics"]:
-		m *= float(RD.RELICS[r]["effect"].get("rest", 1.0))
-	return m
 
 
 static func _kinds(rng: RandomNumberGenerator, n: int) -> Array:
@@ -543,11 +536,6 @@ func choose(key: String) -> String:
 			_recruit(parts[1], 1.0)
 		"free":
 			_recruit(parts[1], 1.0, pick.get("trained", false))
-		"heal":
-			for rec in run["army"]:
-				rec["hp"] = minf(1.0, float(rec.get("hp", 1.0)) + float(parts[1]))
-				if float(rec["hp"]) > ED.INJURED_HP:
-					rec.erase("injured")
 		"xp":
 			for rec in run["army"]:
 				var s: Dictionary = rec.get("soldier", {})
@@ -563,17 +551,18 @@ func choose(key: String) -> String:
 		"gold":
 			run["gold"] = int(run["gold"]) + int(parts[1])
 		"walls":
-			run["next"]["castle"] = 1.4
+			# (Troops are back to health soon after a battle starts, so a stop's help goes
+			# to the next castle instead; more than one stop's adds up.)
+			_castle_next(float(parts[1]) if parts.size() > 1 else 1.4)
 		"wounded":
-			_recruit("swordsman", 0.3)
-			_recruit("archer", 0.3)
+			_recruit("swordsman", 1.0)
+			_recruit("archer", 1.0)
 		"thanks", "pray":
 			var r: Array = offer_relics(int(node(id)["seed"]) + 7, 1)
 			if not r.is_empty() and can_take_relic():
 				take_relic(r[0])
 			if parts[0] == "pray":
-				for rec in run["army"]:
-					rec["hp"] = maxf(0.1, float(rec.get("hp", 1.0)) - 0.34)
+				_castle_next(0.7)
 	run["gold"] = int(run["gold"]) - cost
 	if run["pending"].has("taken"):
 		(run["pending"]["taken"] as Array).append(key)
@@ -581,6 +570,11 @@ func choose(key: String) -> String:
 		_close()
 	save()
 	return ""
+
+
+## The next battle's castle health, times `k` (on top of any other stop's).
+func _castle_next(k: float) -> void:
+	run["next"]["castle"] = float(run["next"].get("castle", 1.0)) * k
 
 
 func _relic_offer() -> Array:
