@@ -10,6 +10,10 @@ Draft text and settings for the itch.io page. Edit freely before posting.
   - `build/windows/HoldTheLine-windows.zip` → Windows.
   - `build/macos/HoldTheLine.zip` → macOS.
   - Rebuild them after any change: export the Web, Windows and macOS presets, then zip as above.
+  - Or with butler: `tools/publish_itch.sh --export` exports all three and pushes them to the
+    channels web, windows and mac (`tools/itch_target.txt` holds the page's `user/game`;
+    `butler login` once first). The first time, tick *played in the browser* on the web
+    upload and delete the old hand-made uploads; after that each push replaces its own.
 - **Embed options:**
   - Viewport: **480 × 780** (the game is portrait, 640 × 1040 at full size).
   - Tick **Mobile friendly**, orientation **Portrait**.
