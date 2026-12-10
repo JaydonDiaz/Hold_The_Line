@@ -19,7 +19,11 @@ extends Node
 ##             "battle" style), composed when that map is first fought on (see prepare)
 ## Every stage track (STAGE_TRACKS: the peaceful ones and the battle) also gets a part
 ## for each Bard instrument, played in sync and faded in while a Bard with that
-## instrument is on the field, so Bards play along with any stage's music. Music and effects have their own volume (saved between games).
+## instrument is on the field, so Bards play along with any stage's music.
+## Every battle piece also gets the battle state layers (line_music.gd: the wave's drums,
+## heavy combat, a boss's dread, and the last stand's Line motif in the region's people's
+## arrangement), faded in and out by the music director (game/music_director.gd) through
+## set_state, and the stings and victory/defeat cadences play over it (play_sting). Music and effects have their own volume (saved between games).
 ## Each finished piece is kept for as long as the game runs (see _cache), so the scene
 ## reloads between campaign battles don't compose everything again; a scene that's
 ## leaving stops its composer after the piece in hand instead of waiting for the rest.
@@ -324,6 +328,10 @@ static var _cache_lock := Mutex.new()
 static var _wanted_first: Array = []   # pieces to make before anything else (a map's battle music, asked for by prepare)
 const INSTRUMENTS := ["note", "pluck", "reed", "flute", "drum", "violin", "cello", "harp"]   # lute, pipa, mouth instrument, flute, hand drum, and the special three
 const LAYER_OFF := -60.0
+const LineMusic = preload("res://scripts/audio/line_music.gd")
+const STATE_LAYERS := LineMusic.STATE_LAYERS   # battle state layers over every battle piece (line_music.gd)
+var _state := {}       # state layer -> its level now (0-1; see set_state)
+var _sting: AudioStreamPlayer   # stings and cadences, on the music bus
 var _playing_track := ""
 var _wanted_track := ""
 var _thread: Thread
@@ -360,6 +368,10 @@ func _ready() -> void:
 		m.volume_db = -80.0
 		add_child(m)
 		_music_players.append(m)
+	_sting = AudioStreamPlayer.new()
+	_sting.bus = "Music"
+	_sting.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	add_child(_sting)
 	# Making the sounds and composing the music takes a few seconds, so it's done off
 	# the main thread (once per run of the game: later scenes reuse the pieces); effects
 	# are ready first, and play() skips any that aren't yet.
@@ -470,7 +482,8 @@ func prepare(track: String) -> void:
 		return
 	_cache_lock.lock()
 	var missing := not _cache.has(track)
-	for piece in [track] + INSTRUMENTS.map(func(i): return track + ":" + i):
+	var fac := LineMusic.faction_of(track)
+	for piece in [track] + _parts_of(track).map(func(i): return track + ":" + i) + ["cadence:%s:win" % fac, "cadence:%s:lose" % fac]:
 		if not _cache.has(piece) and not _wanted_first.has(piece):
 			_wanted_first.append(piece)
 			missing = true
@@ -642,14 +655,27 @@ static func _pieces() -> Array:
 	# The title music first (it's what plays as the game opens), then the prologue's.
 	out.append_array(["title", "story", "calm", "battle", "villain", "mountain", "map"])
 	for track in STAGE_TRACKS:
-		for instrument in INSTRUMENTS:
+		for instrument in _parts_of(track):
 			out.append(track + ":" + instrument)
 	out.append("ensemble")
+	# The stings, and the meadow's (Ashwatch's) victory and defeat; other peoples' cadences
+	# come with their battle music (prepare).
+	for sting in LineMusic.STINGS:
+		out.append("sting:" + sting)
+	out.append_array(["cadence:ashwatch:win", "cadence:ashwatch:lose"])
 	return out
 
 
 static func _piece_count() -> int:
-	return SOUNDS.size() + STAGE_TRACKS.size() + SCENE_TRACKS.size() + STAGE_TRACKS.size() * INSTRUMENTS.size() + 1
+	return _pieces().size()
+
+
+## The parts that play along with a track, in order after it: the Bard instruments, and for
+## a battle piece the battle state layers.
+static func _parts_of(track: String) -> Array:
+	if track.begins_with("battle"):
+		return INSTRUMENTS + STATE_LAYERS
+	return INSTRUMENTS
 
 
 ## The composer thread: makes each piece not already cached, and caches it.
@@ -707,6 +733,13 @@ func _compose_all() -> void:
 			made = _compose_map()
 		elif piece == "ensemble":
 			made = _compose_ensemble()
+		elif piece.begins_with("sting:"):
+			made = _to_stream(LineMusic.compose_sting(piece.substr(6)), false)
+		elif piece.begins_with("cadence:"):
+			made = _to_stream(LineMusic.compose_cadence(piece.get_slice(":", 1), piece.get_slice(":", 2) == "win"), false)
+		elif piece.get_slice(":", 1) in STATE_LAYERS:
+			var track := piece.get_slice(":", 0)
+			made = _to_stream(LineMusic.compose_layer(track, piece.get_slice(":", 1), _track_info(track)), true)
 		else:
 			made = _compose_part(piece.get_slice(":", 0), piece.get_slice(":", 1))
 		_cache_lock.lock()
@@ -738,16 +771,20 @@ func _pick_up() -> void:
 		if not cache.has(track):
 			continue
 		var parts := [cache[track]]
-		if track in STAGE_TRACKS or on_demand(track):
-			for instrument in INSTRUMENTS:
+		var with_parts: bool = track in STAGE_TRACKS or on_demand(track)
+		if with_parts:
+			for instrument in _parts_of(track):
 				if cache.has(track + ":" + instrument):
 					parts.append(cache[track + ":" + instrument])
-		var full := parts.size() == (INSTRUMENTS.size() + 1 if track in STAGE_TRACKS or on_demand(track) else 1)
+		var full := parts.size() == (_parts_of(track).size() + 1 if with_parts else 1)
 		var shown: int = (_music[track] as AudioStreamSynchronized).stream_count if _music.has(track) else 0
 		if shown == 0 or (full and shown < parts.size()):
 			_music_ready({track: parts if full else [parts[0]]})
 	if cache.has("ensemble") and not _music.has("ensemble"):
 		_music_ready({"ensemble": [cache["ensemble"]]})
+	for piece in cache:
+		if (piece.begins_with("sting:") or piece.begins_with("cadence:")) and not _stings.has(piece):
+			_stings[piece] = cache[piece]
 
 
 func _effects_ready(effects: Dictionary) -> void:
@@ -764,7 +801,7 @@ func _music_ready(tracks: Dictionary) -> void:
 		sync.stream_count = parts.size()
 		for i in parts.size():
 			sync.set_sync_stream(i, parts[i])
-			sync.set_sync_stream_volume(i, 0.0 if i == 0 or INSTRUMENTS[i - 1] in _layers else LAYER_OFF)
+			sync.set_sync_stream_volume(i, _part_volume(i))
 		# Already playing the plain version? Carry on from the same spot with the parts in.
 		for m in _music_players:
 			if m.playing and _music.has(track) and m.stream == _music[track]:
@@ -790,6 +827,70 @@ func set_layers(instruments: Array) -> void:
 			if not is_equal_approx(from, to):
 				var idx := i + 1
 				create_tween().tween_method(func(v): sync.set_sync_stream_volume(idx, v), from, to, 1.0)
+
+
+## Part `i` of a track's synchronized stream (0 the piece itself): how loud it is now.
+func _part_volume(i: int) -> float:
+	if i == 0:
+		return 0.0
+	if i - 1 < INSTRUMENTS.size():
+		return 0.0 if INSTRUMENTS[i - 1] in _layers else LAYER_OFF
+	return _level_db(float(_state.get(STATE_LAYERS[i - 1 - INSTRUMENTS.size()], 0.0)))
+
+
+static func _level_db(level: float) -> float:
+	return LAYER_OFF if level <= 0.01 else linear_to_db(level)
+
+
+## The battle state layers' levels (layer -> 0-1, see STATE_LAYERS; a layer left out is
+## off), faded to over `fade` seconds on every battle piece (the music director's call).
+func set_state(levels: Dictionary, fade := 2.5) -> void:
+	var changed := false
+	for layer in STATE_LAYERS:
+		var to := float(levels.get(layer, 0.0))
+		if not is_equal_approx(to, float(_state.get(layer, 0.0))):
+			changed = true
+		_state[layer] = to
+	if not changed:
+		return
+	for track in _music:
+		var sync: AudioStreamSynchronized = _music[track]
+		if sync.stream_count < _parts_of(track).size() + 1 or not track.begins_with("battle"):
+			continue   # (the plain version: no layers yet)
+		for k in STATE_LAYERS.size():
+			var idx := 1 + INSTRUMENTS.size() + k
+			var from := sync.get_sync_stream_volume(idx)
+			var to_db := _part_volume(idx)
+			if not is_equal_approx(from, to_db):
+				create_tween().tween_method(func(v): sync.set_sync_stream_volume(idx, v), from, to_db, fade)
+
+
+var _stings := {}      # "sting:<name>" / "cadence:<people>:win|lose" -> its stream, once made
+var _duck: Tween
+
+
+## Whether sting or cadence `piece` is ready to play.
+func has_sting(piece: String) -> bool:
+	return _stings.has(piece)
+
+
+## Plays a sting or cadence on the music bus, the music ducked under it. False if it isn't
+## made yet (or the music is off), so the caller can fall back on a sound effect.
+func play_sting(piece: String, duck_db := -9.0) -> bool:
+	if not _stings.has(piece) or music_volume <= 0.0:
+		return false
+	_sting.stream = _stings[piece]
+	_sting.play()
+	var player: AudioStreamPlayer = _music_players[0]   # (the one playing: _process swaps them)
+	if player.playing and duck_db < 0.0:
+		if _duck != null and _duck.is_valid():
+			_duck.kill()
+		var length: float = (_stings[piece] as AudioStreamWAV).get_length()
+		_duck = create_tween()
+		_duck.tween_property(player, "volume_db", duck_db, 0.25)
+		_duck.tween_interval(maxf(0.1, length - 0.8))
+		_duck.tween_property(player, "volume_db", 0.0, 1.0)
+	return true
 
 
 ## Tempo (a sixteenth's length) and chords (root MIDI note, chord tones) of a track.

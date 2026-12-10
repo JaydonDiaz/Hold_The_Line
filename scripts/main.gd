@@ -104,6 +104,8 @@ const GatewaysCtl = preload("res://scripts/game/gateways.gd")
 var gateways: GatewaysCtl = GatewaysCtl.new(self)
 const AchieveCtl = preload("res://scripts/game/achievements.gd")
 var achieve: AchieveCtl = AchieveCtl.new(self)
+var music = preload("res://scripts/game/music_director.gd").new(self)   # Phase 7: the dynamic battle music (state layers, stings, cadences)
+var guide = preload("res://scripts/game/guide.gd").new(self)   # Phase 7: the field guide (a mechanic explained the first time it comes up)
 var relics = preload("res://scripts/game/relics.gd").new(self)   # Phase 6: relics carried into an Expedition battle (none elsewhere)
 
 
@@ -136,8 +138,9 @@ var permadeath := false   # downed warriors die for good unless revived (every d
 var freeplay := false    # sandbox: unlimited gold, the castle can't fall, spawn any wave at will
 var tutorial := false    # tutorial mode: a normal game with a guide, where the castle can't fall
 var campaign := false
-## The expansion's new emplacements (Beacon Tower, Runic Gateway) outside the campaign: off,
-## so Classic, Freeplay and the Tutorial play as before (tests turn it on).
+## The expansion's new emplacements (Beacon Tower, Runic Gateway) in the Tutorial, where
+## they're otherwise closed so it teaches as before (tests turn it on). Classic, Freeplay,
+## Battle Modes and the Expedition have them since Phase 7.
 var expansion_open := false
 var expedition = null   # the Expedition this battle is part of (scripts/expedition/expedition.gd), null otherwise
 var challenge = null   # a Challenge mode battle's restrictions (scripts/game/challenge.gd), null otherwise

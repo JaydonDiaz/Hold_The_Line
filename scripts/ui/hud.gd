@@ -33,6 +33,8 @@ signal campaign_retry
 signal campaign_map
 
 const Wardrobe = preload("res://scripts/game/wardrobe.gd")
+const Clutter = preload("res://scripts/game/clutter.gd")
+const Codex = preload("res://scripts/game/codex.gd")
 const SynergyData = preload("res://scripts/data/synergy_data.gd")
 const Forge = preload("res://scripts/ui/forge.gd")
 const Data = preload("res://scripts/data/data.gd")
@@ -1837,7 +1839,7 @@ func _show_cards(set_name: String) -> void:
 				["goto:battle", "Battle Modes", "The campaign's\nkinds of battle,\nand Challenges", Color(0.85, 0.7, 1.0), "alchemist", "normal"],
 				["freeplay", "Freeplay", "Unlimited gold\nAny wave or foe\nThe castle\ncan't fall", Color(0.55, 0.8, 1.0), "mage", "freeplay"],
 				["tutorial", "Tutorial", "Learn the basics\nstep by step\nThe castle\ncan't fall", Color(0.75, 1.0, 0.55), "bard", "tutorial"],
-				["settings", "Settings", "Music and\nsound effects\nvolume", Color(0.82, 0.84, 0.9), "engineer", "settings"],
+				["settings", "Settings", "Volume, effects\nand the Codex", Color(0.82, 0.84, 0.9), "engineer", "settings"],
 				["wardrobe", "Wardrobe", "Dress each troop\nin its own outfits\nor another\ncostume", Color(0.95, 0.62, 0.85), "martial", "settings"]]
 			narrow = true
 			spots = _narrow_spots(modes.size())
@@ -2511,6 +2513,7 @@ func show_menu_confirm() -> void:
 		get_tree().paused = false
 		dim.queue_free())
 	_volume_sliders(dim, 150.0, 550.0)
+	_display_rows(dim, 150.0, 646.0)
 	_board_behind(dim)
 
 
@@ -2575,7 +2578,29 @@ func _volume_sliders(parent: Control, x: float, y0: float) -> void:
 		parent.add_child(slider)
 
 
-## The title screen's Settings panel: sound volumes, and a button to close it.
+## The effects and combat text settings (game/clutter.gd): a button for each that steps
+## through its levels, saved for next time. Under the volumes in the Menu and Settings.
+func _display_rows(parent: Control, x: float, y0: float) -> void:
+	var rows := [["Effects", "fx", Clutter.FX_NAMES], ["Combat text", "text", Clutter.TEXT_NAMES]]
+	for i in rows.size():
+		var y := y0 + i * 48.0
+		var l := _label(parent, Vector2(x, y), Vector2(130, 30), Color(0.9, 0.9, 0.85), 17)
+		l.text = rows[i][0]
+		var which: String = rows[i][1]
+		var names: Array = rows[i][2]
+		var b := _button(parent, Vector2(x + 132, y - 2), Vector2(190, 36), names[Clutter.fx if which == "fx" else Clutter.text])
+		b.name = "clutter_" + which
+		b.tooltip_text = "Fewer effects and floating words keep big battles readable" if which == "fx" \
+				else "All: every number and name. Key only: no gold or damage numbers. Off: no floating words"
+		b.pressed.connect(func():
+			if which == "fx":
+				Clutter.set_levels((Clutter.fx + 2) % 3, Clutter.text)   # (Full, Reduced, Minimal, round again)
+			else:
+				Clutter.set_levels(Clutter.fx, (Clutter.text + 2) % 3)
+			b.text = names[Clutter.fx if which == "fx" else Clutter.text])
+
+
+## The title screen's Settings panel: sound volumes, the effects and combat text, and a button to close it.
 func show_settings() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -2585,8 +2610,8 @@ func show_settings() -> void:
 	_bleed(dim)
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", Forge.box("dialog"))
-	panel.position = Vector2(90, 330)
-	panel.size = Vector2(460, 250)
+	panel.position = Vector2(90, 280)
+	panel.size = Vector2(460, 390)
 	dim.add_child(panel)
 	dim.set_meta("fit_w", 470.0)
 	_place_centered(dim)
@@ -2596,13 +2621,134 @@ func show_settings() -> void:
 	var sub := _label(panel, Vector2(30, 66), Vector2(400, 22), Color(0.75, 0.75, 0.72), 14)
 	sub.text = "Volume"
 	_volume_sliders(panel, 30.0, 96.0)
-	var close := _button(panel, Vector2(245, 192), Vector2(120, 42), "Done")
+	var sub2 := _label(panel, Vector2(30, 192), Vector2(400, 22), Color(0.75, 0.75, 0.72), 14)
+	sub2.text = "Display"
+	_display_rows(panel, 30.0, 222.0)
+	var close := _button(panel, Vector2(310, 330), Vector2(120, 42), "Done")
 	close.pressed.connect(dim.queue_free)
-	var credits := _button(panel, Vector2(95, 192), Vector2(120, 42), "Credits")
+	var codex := _button(panel, Vector2(170, 330), Vector2(120, 42), "Codex")
+	codex.name = "codex"
+	codex.tooltip_text = "How everything works, from the game's own numbers"
+	codex.pressed.connect(show_codex)
+	var credits := _button(panel, Vector2(30, 330), Vector2(120, 42), "Credits")
 	credits.pressed.connect(show_credits)
 	panel.scale = Vector2(0.9, 0.9)
 	panel.pivot_offset = panel.size / 2
 	create_tween().tween_property(panel, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The field guide's card (game/guide.gd): a mechanic met for the first time, said in a
+## line or two at the top of the field, with a button to its Codex page (the battle paused
+## while it's read). Goes by itself after `life` seconds, or with Got it.
+func show_guide(title_text: String, text: String, section: String, life: float) -> Control:
+	var old := get_node_or_null("guide_card")
+	if old != null:
+		old.free()
+	var w := minf(ui_w - 16.0, 560.0)
+	var card := Panel.new()
+	card.name = "guide_card"
+	card.add_theme_stylebox_override("panel", Forge.box("dialog"))
+	card.size = Vector2(w, 132)
+	card.position = Vector2((ui_w - w) / 2.0, 150)   # (below the scouts' report)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(card)
+	var head := _label(card, Vector2(14, 8), Vector2(w - 28, 24), Color(1, 0.85, 0.3), 18)
+	head.text = "Field guide: " + title_text
+	var body := _label(card, Vector2(14, 34), Vector2(w - 28, 56), Color(0.92, 0.92, 0.88), 14)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.text = text
+	var ok := _button(card, Vector2(w - 124, 92), Vector2(110, 32), "Got it")
+	ok.pressed.connect(card.queue_free)
+	var idx := -1
+	var secs: Array = Codex.sections()
+	for i in secs.size():
+		if secs[i]["title"] == section:
+			idx = i
+	if idx >= 0:
+		var more := _button(card, Vector2(w - 284, 92), Vector2(150, 32), "Read more")
+		more.name = "more"
+		more.pressed.connect(func():
+			var m = get_parent()
+			if m != null and m.started and not m.game_over and not m.modes.paused:
+				m.modes.set_paused(true)   # (P to go on)
+			card.queue_free()
+			show_codex(idx))
+	var t := create_tween()
+	t.tween_interval(life)
+	t.tween_property(card, "modulate:a", 0.0, 0.6)
+	t.tween_callback(card.queue_free)
+	return card
+
+
+## The Codex (Settings): how the expansion's systems work, built from the game's own data
+## (game/codex.gd, also written out for the web page by tools/codex_gen.gd). A page of its
+## sections, each opening on its own page; Back returns to the list.
+func show_codex(section := -1) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.size = Vector2(WIDTH, HEIGHT)
+	add_child(dim)
+	_center(dim)
+	_bleed(dim)
+	dim.set_meta("codex", true)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", Forge.box("dialog"))
+	panel.position = Vector2(20, 50)
+	panel.size = Vector2(600, 940)
+	dim.add_child(panel)
+	dim.set_meta("fit_w", 610.0)
+	_place_centered(dim)
+	var secs: Array = Codex.sections()
+	var title := _label(panel, Vector2(0, 14), Vector2(600, 40), Color(1, 0.85, 0.3), 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(14, 70)
+	scroll.size = Vector2(572, 790)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	if section < 0:
+		title.text = "Codex"
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		scroll.add_child(grid)
+		for i in secs.size():
+			var b := Button.new()
+			b.text = str(secs[i]["title"])
+			b.custom_minimum_size = Vector2(276, 48)
+			b.focus_mode = Control.FOCUS_NONE
+			b.clip_text = true
+			b.name = "section_%d" % i
+			var idx := i
+			b.pressed.connect(func():
+				dim.queue_free()
+				show_codex(idx))
+			grid.add_child(b)
+	else:
+		var s: Dictionary = secs[clampi(section, 0, secs.size() - 1)]
+		title.text = str(s["title"])
+		var text := RichTextLabel.new()
+		text.name = "text"
+		text.bbcode_enabled = false
+		text.fit_content = true
+		text.custom_minimum_size = Vector2(556, 0)
+		text.add_theme_font_size_override("normal_font_size", 17)
+		text.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
+		text.add_theme_constant_override("paragraph_separation", 10)
+		var body := ""
+		for l in s["lines"]:
+			body += "• %s\n" % l
+		text.text = body.strip_edges()
+		scroll.add_child(text)
+	var close := _button(panel, Vector2(310 if section >= 0 else 240, 876), Vector2(120, 44), "Done")
+	close.pressed.connect(dim.queue_free)
+	if section >= 0:
+		var back := _button(panel, Vector2(170, 876), Vector2(120, 44), "Back")
+		back.name = "back"
+		back.pressed.connect(func():
+			dim.queue_free()
+			show_codex())
 
 
 ## The Wardrobe (title menu): each troop in its own outfits ("Default") or its other

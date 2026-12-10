@@ -378,7 +378,10 @@ func _side_orders() -> void:
 	if archer == null:
 		return
 	main.orders.give_order("priority", "side", [archer])
-	await _frames(60 * 8)
+	for i in 20:   # (it may have to work round the pair first: up to 20 s)
+		await _frames(60)
+		if archer.garrison != null:
+			break
 	check(tower.crewed and archer.garrison != null, "D  an Archer on it climbs into a tower that's been taken")
 	await _frames(60)
 	check(is_instance_valid(a) and a.anchor == rules.wagon and b.anchor == rules.wagon, "D  with nothing left to take, back round the ram")

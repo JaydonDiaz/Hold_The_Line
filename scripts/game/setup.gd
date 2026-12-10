@@ -4,6 +4,7 @@ extends RefCounted
 ## Part of the game controller: `main` is main.gd, which holds the battle's shared state.
 
 const Wardrobe = preload("res://scripts/game/wardrobe.gd")
+const Clutter = preload("res://scripts/game/clutter.gd")
 const Main = preload("res://scripts/main.gd")
 const Data = preload("res://scripts/data/data.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -32,6 +33,7 @@ func build() -> void:
 	main.add_child(main.audio)
 	if Wardrobe.for_player():
 		Wardrobe.load_choice()   # the costumes the player picked (title menu: Wardrobe)
+		Clutter.load_choice()    # how busy the effects and combat text are (Settings)
 	main.get_tree().node_added.connect(main.effects._click_on_press)   # every button, menus and HUD alike, ticks when pressed
 	for b in main.find_children("*", "BaseButton", true, false):
 		main.effects._click_on_press(b)
@@ -246,6 +248,7 @@ func choose_mode(mode: String) -> void:
 	main.rules = MissionRules.make(main.mission)
 	main.rules.setup(main, main.mission)
 	main.challenge = preload("res://scripts/game/challenge.gd").make(main, main.mission)
+	main.guide.start(Wardrobe.for_player() and mode != "tutorial")   # (the field guide's cards: a player's battles, not the Tutorial)
 	main.waves._show_castle(main.rules.has_castle())
 	# The battle's pace: forced auto-play gives a few seconds to deploy, then sends the
 	# waves itself, a window apart (see pace_window). (Speed and pause work as ever.)

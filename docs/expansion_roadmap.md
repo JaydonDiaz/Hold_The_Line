@@ -170,13 +170,14 @@ Shared pieces
 
 ### Phase 6 — Long-term replayability
 - [x] Expedition mode (seeded branching map, nodes, persistent army, save/resume, summary) (2026-12-08)
-- [x] Relics (rarity, stacking rules, inventory; codex entries wait for Phase 7's codex) (2026-12-08)
+- [x] Relics (rarity, stacking rules, inventory; codex entries added in Phase 7) (2026-12-08)
 
 ### Phase 7 — Final integration
-- [ ] Dynamic music states and the Line motif (synthesised), per-faction arrangements
-- [ ] Visual feedback pass, clutter settings
-- [ ] Codex and tutorials
-- [ ] Balance and performance review; save compatibility and full regression
+- [x] Dynamic music states and the Line motif (synthesised), per-faction arrangements (`audio/line_music.gd`, `game/music_director.gd`)
+- [x] Visual feedback pass, clutter settings (`game/clutter.gd`; relic activations were the gap)
+- [x] Codex and tutorials (`game/codex.gd` in game and on the web, relic entries; the field guide `game/guide.gd`)
+- [x] Beacon Tower and Runic Gateway in Classic, Freeplay, Battle Modes and the Expedition (not the Tutorial)
+- [x] Balance and performance review; save compatibility and full regression (see the Phase 7 report)
 
 ## 5. Deviations from the spec (and why)
 
@@ -193,9 +194,20 @@ Shared pieces
   training is unchanged.
 - **Music needs no recorded assets.** All of the game's music is composed in code, so new
   states and the Line motif are written the same way rather than as audio files (see Assets).
-- **Beacon Tower and Runic Gateway are campaign-only for now** (`missions.EXPANSION_KINDS`,
-  `main.expansion_open` for tests), so Classic, Freeplay and the Tutorial are unchanged until the
-  Phase 7 Classic integration. Their hotkeys are emplacements 9 and 0.
+- **Beacon Tower and Runic Gateway** were campaign-only until Phase 7; now they're earned in the
+  campaign and open everywhere else but the Tutorial, which keeps teaching the basics as before
+  (`missions.EXPANSION_KINDS`; `main.expansion_open` opens them there for tests). Their hotkeys
+  are emplacements 9 and 0.
+- **Codex in game**: the spec's "existing codex" was the web page fed by `docs/codex_expansion.*`;
+  the same sections are now also read in game (Settings → Codex) from `game/codex.gd`, built from
+  the data. It's in the Settings panel rather than a ninth title card (a third row of cards).
+- **Tutorials**: the Tutorial itself is unchanged (classic_test/units_test). The new mechanics are
+  introduced by the field guide instead: a short card the first time each comes up in a real
+  battle (not in a battle's first wave, one a wave, once per player), with a link to its Codex page.
+- **Music states as layers**: the dynamic states are extra parts of each battle piece, faded in and
+  out in time with it (no restarts). The breach and boss moments are stings over the piece; the
+  last stand is the Line motif's layer; victory and defeat are per-people cadences (the old sounds
+  play when the music is off or a cadence isn't composed yet).
 - **Gateway tier texts trimmed to what's built**: Arcane Anchor is armour + self-repair (not magic
   resistance/hazard immunity); Eternal Gateway holds at 1 HP once a minute.
 - **AoE vulnerability of packed formations** (Defensive Square) comes from the formation
@@ -541,6 +553,83 @@ once of two reruns, on a different difficulty each time: the known timing-depend
 Classic modifier; convoy escorts on the road; no bot plays an Expedition, so its difficulty
 curve and the relics' balance are unmeasured; the road screen hasn't been looked at on a real
 screen beyond a few screenshots (the road, a merchant, the summary: fine).
+
+### Phase 7 report (2026-12-10)
+
+**Built**
+- *Dynamic music* (`audio/line_music.gd`, `game/music_director.gd`, `audio/audio.gd`): every battle
+  piece gets four state layers composed in its own chords and length, played in sync and faded
+  (2.5 s): the wave's drums (ramped in over 8 s), heavy combat (10+ foes at grips with the troops,
+  or a breach, for 15 s), a boss's dread (from boss_arrived until no boss is left), and the last
+  stand (castle or an objective under 30%, or the army down to a quarter of its peak with 6+ foes):
+  the Line motif. Priority: last stand > boss > heavy > wave; a layer holds at least 10 s and goes
+  only after 6 s without its cause. Stings for a breach and a boss (each at most every 20 s, any
+  two 6 s apart, never during a story scene), ducking the music under them. Victory and defeat
+  cadences per people; the old victory/defeat sounds when the music is off or not made yet.
+  The calm music between waves and the Bard parts are untouched; the volumes cover everything.
+- *The Line motif*: four bars written as chord tones; ten arrangements (`ARRANGEMENTS`: the
+  spec's eight peoples in the instruments it names, Stonehollow, and the united Line for every
+  Dawnspire piece, which passes the motif from people to people and then plays it all together).
+  The finale's rules are untouched (music only). `tools/music_demo.gd` renders each state, the
+  stings and cadences to WAV files.
+- *Visual feedback*: audited the spec's 15 items; all had feedback but relic activations: the
+  Banner of the First Oath now flares and names itself, the Bell of Mercy rings (its name at most
+  every 6 s), and both are told on the event bus ("relic").
+- *Clutter settings* (`game/clutter.gd`, Settings and the in-battle Menu, saved beside the
+  volumes): Effects Full / Reduced / Minimal, Combat text All / Key only / Off. Full and All are
+  as before.
+- *Codex* (`game/codex.gd`): the generator's sections moved into the game and read there (Settings →
+  Codex); new sections built from the data: operations, reinforcements, champions, the Hall of
+  Remembrance, battle types, challenges, the Expedition, relics (the entries Phase 6 left), the
+  music, and the settings and Wardrobe. `tools/codex_gen.gd` writes the same to docs/codex_expansion.*.
+- *Field guide* (`game/guide.gd`): the first time each of twelve mechanics comes up in a real battle
+  (not wave 1, one card a wave, once per player, never in the Tutorial), a short card with Read more
+  (the battle paused, its Codex page).
+- *Beacon Tower and Runic Gateway* open in Classic, Freeplay, Battle Modes and the Expedition
+  (still earned in the campaign; closed in the Tutorial). campaign_test R, missions_test and
+  beacon_test U changed with it, on purpose.
+
+**Tests**: new `music_test` (60), `presentation_test` (63); beacon_test 55. dawnspire_test D
+(the Archer climbing into a taken tower) now waits up to 20 s for it, not a fixed 8: the battle
+is sensitive to trivial changes, and in some runs the Archer has to work round the two
+Swordsmen first (it got there in every run given the time). Full suite: 53 files, 0 failures. UI checked by eye with
+`tools/ui_tour.gd` (new steps 04f-04h codex, 10b guide card; Settings and the Menu box).
+
+**Performance** (`tests/perf_stress.gd`, 30 s, 640x1040, two rounds; before = 6a7c636 exported
+with git archive, after = this tree, run back to back):
+
+| Run | before avg / p95 / p99 | after avg / p95 / p99 | >33 ms |
+|---|---|---|---|
+| heavy | 8.13 / 14.87 / 17.50 · 7.47 / 12.93 / 16.17 | 8.24 / 14.62 / 18.20 · 7.47 / 13.74 / 17.20 | 0 / 0 |
+| typical | 5.79 / 9.10 / 10.09 · 5.74 / 8.44 / 9.29 | 5.76 / 8.90 / 9.84 · 5.29 / 8.04 / 9.59 | 0 / 0 |
+| heavy_expansion | 7.78 / 14.62 / 17.45 · 7.55 / 14.51 / 17.60 | 7.65 / 14.81 / 16.83 · 7.63 / 14.03 / 16.84 | 0 / 0 |
+
+No change beyond the runs' wobble (the scripts' share 3.4-3.6 ms heavy both). The music director
+looks at the field twice a second; the layers are composed on the composer thread, ~1.5-2.5 s more
+per battle piece (e.g. the Ridge 465 ms base + 1.5 s of layers), after its plain piece is playing.
+(These absolute numbers are higher than Phase 1's table: a different day's machine state; only
+before/after on the same day compare.)
+
+**Balance** (`tests/balance_runs.gd modes=...`, the mixed-army bot, seeds 900-901):
+- The five Phase 5 scenarios (endless, so waves survived is the measure): The Three Rings lost on
+  waves 6-7 normal, 3-6 hard; The Last Keep 8-10 normal, 9-11 hard; The Hill Fort held to the 9-minute
+  limit on both (wave 12, the fort at 57-70%); The Road to Brackenford and The Push North are lost
+  or stall because the bot doesn't march to relieve the town or take positions back: unmeasured.
+- The ten challenges on Normal: the generic bot wins The Endless Hunt 2/2 and Against the Giants
+  1/2, nearly United We Stand once (wave 10), and loses the rest early: it doesn't play to a
+  challenge's restrictions (it hires what's left of its usual plan, spends nothing on upgrades in
+  most), so these say little about the challenges' own balance. Not retuned on this evidence.
+- No bot plays the Expedition or uses reinforcements, champions or relics: still unmeasured.
+- The bots don't hire the Beacon or Gateway, so opening them in Classic isn't measured either;
+  Phase 2's support bench found neither overpowered.
+
+**Save compatibility**: no change to the campaign save (VERSION 5 as before), Expedition run or
+records. New settings (display, guide) are sections of user://settings.cfg read leniently
+(missing: defaults; nonsense: clamped); the volumes and the Wardrobe are kept when they're saved.
+
+**Known issues / for later**: a bot that plays relief, counteroffensive, the challenges and the
+Expedition (for real balance numbers there); music balance is by level checks, not listened to here
+(demo WAVs in the session notes for the user's ears).
 
 ## 10. Phase 2 working notes (started 2026-12-04)
 

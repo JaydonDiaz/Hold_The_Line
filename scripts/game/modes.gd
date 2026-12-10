@@ -53,8 +53,7 @@ func _finish(won: bool) -> void:
 		won = false   # (United We Stand: a win needs every faction fielded)
 	if paused:
 		set_paused(false)
-	main.audio.set_track("")
-	main.effects.sfx("victory" if won else "defeat")
+	main.music.finish(won)   # (the music fades; the region's victory or defeat cadence)
 	main.game_over = true
 	main.victory = won
 	run_survived = main.wave if won else main.waves.waves_survived()   # (counted while the wave being fought is still on)

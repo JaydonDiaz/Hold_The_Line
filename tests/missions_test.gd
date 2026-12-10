@@ -359,11 +359,8 @@ func _battle_modes() -> void:
 			and not main.castle.visible and main.camp != null, "The Three Watchtowers on Hard: three watchtowers to hold, and no castle")
 	var all_open := true
 	for k in main.Data.WARRIORS:
-		if k in main.missions.EXPANSION_KINDS:
-			all_open = all_open and not main.missions.allowed(k)   # (Beacon Tower, Runic Gateway: campaign only for now)
-		else:
-			all_open = all_open and main.missions.allowed(k) and main.missions.max_tier(k, 0) == 4
-	check(all_open, "...with every unit (but the campaign-only Beacon and Gateway) and every tier open, as in Classic")
+		all_open = all_open and main.missions.allowed(k) and main.missions.max_tier(k, 0) == 4   # (the Beacon and Gateway too, since Phase 7)
+	check(all_open, "...with every unit (the Beacon and Gateway too) and every tier open, as in Classic")
 	main.gold = 999
 	main.placing_type = "swordsman"
 	main.hiring.hire_at(Vector2(320, 560))

@@ -108,6 +108,7 @@ func tick(delta: float) -> void:
 		# Between waves, a Bard on every instrument strikes up a song together.
 		var ensemble: bool = main.song_on and main.audio._music.has("ensemble") and main.effects.all_bards_present()
 		main.audio.set_track(main.battle_music if main.rules.battle_on() else ("ensemble" if ensemble else main.stage_music))
+		main.music.tick(delta / maxf(Engine.time_scale, 0.01))   # (the battle's layers and stings: real time)
 		if main.audio._playing_track != last_track:
 			if main.audio._playing_track == "ensemble":
 				main.hud.show_message("The Bards strike up a song together!")

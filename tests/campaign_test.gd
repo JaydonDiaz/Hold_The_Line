@@ -1084,15 +1084,12 @@ func _regression() -> void:
 	check(not main.campaign and main.mission.is_empty() and main.gold == Data.START_GOLD, "R  Classic Normal: not a campaign, %d starting gold" % Data.START_GOLD)
 	var all_open := true
 	for k in Data.WARRIORS:
-		if k in main.missions.EXPANSION_KINDS:
-			all_open = all_open and not main.missions.allowed(k)   # (Beacon Tower, Runic Gateway: campaign only for now)
-		else:
-			all_open = all_open and main.missions.allowed(k)
+		all_open = all_open and main.missions.allowed(k)   # (the Beacon Tower and Runic Gateway too, since Phase 7)
 	for k in Data.ABILITIES:
 		all_open = all_open and main.missions.allowed("ability:" + k)
 	for p in 4:
 		all_open = all_open and main.missions.allowed("path:%d" % p)
-	check(all_open and main.missions.allowed("repair"), "R  ...every unit (but the campaign-only Beacon and Gateway), ability, castle path and repair is open")
+	check(all_open and main.missions.allowed("repair"), "R  ...every unit (the Beacon and Gateway too), ability, castle path and repair is open")
 	main.hiring._on_hire_pressed("archer")
 	main.hiring.hire_at(Vector2(300, 480))
 	check(main.battlefield.get_warriors().size() == 1 and main.battlefield.get_warriors()[0].kind == "archer", "R  ...an Archer can be hired")

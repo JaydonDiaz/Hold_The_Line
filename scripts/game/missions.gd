@@ -353,7 +353,9 @@ func _mission_flags() -> Array:
 
 
 ## Whether unlock key `key` (a unit kind, "ability:x", "path:n", "repair") can be used
-## in this game. Only a campaign mission locks anything.
+## in this game. Only a campaign mission locks anything. The expansion's two emplacements
+## (Beacon Tower, Runic Gateway) are earned in the campaign and open everywhere else since
+## Phase 7, but for the Tutorial, which teaches the basics as it always has.
 const EXPANSION_KINDS := ["beacon", "gateway"]
 
 
@@ -363,7 +365,7 @@ func allowed(key: String) -> bool:
 	if main.challenge != null and not main.challenge.allows(key):
 		return false   # (a challenge's restrictions)
 	if not main.campaign and EXPANSION_KINDS.has(key):
-		return main.expansion_open
+		return not main.tutorial or main.expansion_open
 	return not main.campaign or Campaign.allows(key, main.mission.get("lend", []) + help_lend)
 
 
@@ -397,7 +399,7 @@ func lock_note(key: String) -> String:
 	if main.challenge != null and main.challenge.reason(key) != "":
 		return main.challenge.reason(key)
 	if not main.campaign and EXPANSION_KINDS.has(key):
-		return "" if allowed(key) else "Campaign only, for now"
+		return "" if allowed(key) else "Not in the Tutorial"
 	return "" if allowed(key) else Campaign.lock_reason(key, main.mission.get("lend", []) + help_lend)
 
 

@@ -6,6 +6,7 @@ const Main = preload("res://scripts/main.gd")
 const Warrior = preload("res://scripts/troops/warrior.gd")
 const Fx = preload("res://scripts/field/fx.gd")
 const Sprites = preload("res://scripts/art/sprites.gd")
+const Clutter = preload("res://scripts/game/clutter.gd")   # the player's effects and combat text settings
 
 var main: Main
 
@@ -21,6 +22,8 @@ func add_projectile(p: Node2D) -> void:
 
 
 func spawn_text(pos: Vector2, text: String, color: Color) -> void:
+	if not Clutter.show_text(text):
+		return
 	var f := Fx.new()
 	f.mode = "text"
 	f.text = text
@@ -31,6 +34,8 @@ func spawn_text(pos: Vector2, text: String, color: Color) -> void:
 
 ## Motes of light rising round a troop that's just been upgraded, in its path's colour.
 func spawn_sparkle(pos: Vector2, color: Color) -> void:
+	if not Clutter.show_burst(18.0, main.fx_layer.get_child_count()):
+		return
 	var f := Fx.new()
 	f.mode = "sparkle"
 	f.color = color
@@ -42,7 +47,7 @@ func spawn_sparkle(pos: Vector2, color: Color) -> void:
 
 ## A slain enemy topples over and fades, with a puff of dust where it falls.
 func spawn_corpse(e) -> void:
-	if main.corpse_layer.get_child_count() > 40:   # (a huge wave dying at once: the rest just vanish)
+	if main.corpse_layer.get_child_count() > Clutter.corpse_cap():   # (a huge wave dying at once: the rest just vanish)
 		return
 	var f := Fx.new()
 	f.mode = "fall"
@@ -83,6 +88,8 @@ func spawn_flame(from: Vector2, to: Vector2) -> void:
 
 
 func spawn_flash(pos: Vector2, radius: float) -> void:
+	if not Clutter.show_burst(radius, main.fx_layer.get_child_count()):
+		return
 	var f := Fx.new()
 	f.mode = "flash"
 	f.radius = radius
@@ -111,6 +118,8 @@ func spawn_tornado(pos: Vector2, radius: float) -> void:
 
 
 func spawn_note(pos: Vector2, color: Color) -> void:
+	if not Clutter.show_burst(18.0, main.fx_layer.get_child_count()):
+		return
 	var f := Fx.new()
 	f.mode = "note"
 	f.color = color
@@ -169,6 +178,8 @@ func sfx(sound_name: String, pitch := 1.0) -> void:
 
 
 func spawn_burst(pos: Vector2, radius: float, color: Color) -> void:
+	if not Clutter.show_burst(radius, main.fx_layer.get_child_count()):
+		return
 	var f := Fx.new()
 	f.mode = "burst"
 	f.radius = radius

@@ -271,7 +271,7 @@
       "The Arcane Spires: rifts swirl 2.5 s, then for 12 s carry foes (not bosses) from an upper island to the far lower one; unstable ground crackles 1.6 s then flares (25 to everyone on it, hidden foes shown); a surge every so often (warned) lifts Mages and Frost Witches 30% for 8 s; on the dead stone no foe can start a spell, and your casters there are 30% weaker.",
       "Dawnspire: broken towers worn down by blasts or a boss's stomp crack (2.5 s, their fall shown) and come down (70 to those under), leaving rubble. Corrupted ground saps 4% of a troop's health a second, weakens its blows 20% and hurries foes. Stones from the walls are ringed 1.6 s before they land (35).",
       "Frostmarch keeps its thin ice and blizzards; the Pale Colossus cracks the ice and calls the winter down.",
-      "Live in the campaign's battles on their regions' fields (The Ridge Fires, The Quarry Road, Protect the Workshops, The Forest Exodus, The Watchfires, The Hunter's Trail, The Wounded Road, The Last Sanctuary, The Mine Entrance, The Thousand Steps, The Trial of the Gate, The Bells of Dawn, The Market Road, The Council's Price, The Broken Circle, The Liberation of Dawnspire, Sable Crossing), and in Classic played on one of the campaign's battlefields. Not on Classic's open meadow, in the Tutorial, or in Freeplay unless the Sandbox's Battlefield puts it there."
+      "Live in the campaign's battles on their regions' fields (The Ridge Fires, The Quarry Road, Protect the Workshops, The Forest Exodus, The Watchfires, The Hunter's Trail, The Wounded Road, The Last Sanctuary, The Mine Entrance, The Thousand Steps, The Trial of the Gate, The Bells of Dawn, The Market Road, The Council's Price, The Broken Circle, The Liberation of Dawnspire, Sable Crossing, The Guild's Rings, The Relief of Thornby, Last Light in the Deep, The Ringed Monastery, Burn the Siege Camp, Take the Supply Depot, Rescue the Scouts), and in Classic played on one of the campaign's battlefields. Not on Classic's open meadow, in the Tutorial, or in Freeplay unless the Sandbox's Battlefield puts it there."
     ],
     "title": "Regional terrain"
   },
@@ -306,8 +306,160 @@
       "Full Chorus: Win a battle with four or more Bards (Title: Maestro)",
       "Steel and Nerve: Win a battle (five waves or more) with only Knights, Pikemen, Assassins and Martial Artists (Medal: the Crossed Blades)",
       "Every Banner: Win a battle with all ten kinds of troop on the field (Banner: the Ten)",
+      "Up to the Challenge: Win any challenge in Challenge mode (Medal: the Proving Mark)",
+      "Master of Trials: Win all ten challenges (Title: Master of Trials)",
+      "There and Back Again: Win an Expedition (Banner: the Long Road)",
       "Untouched: Win a battle (five waves or more) with no troop ever downed (Medal: the Clean Shield)"
     ],
     "title": "Achievements"
+  },
+  {
+    "lines": [
+      "Optional battles before a main one, on the campaign map beside it. Each won changes the main battle; skip them all and it's as it always was.",
+      "Burn the Siege Camp (before Sable Crossing): No Sappers or Breaching Parties at Sable Crossing.",
+      "Take the Supply Depot (before Sable Crossing): 150 more gold at Sable Crossing.",
+      "Rescue the Scouts (before Sable Crossing): Fuller scouts' reports at Sable Crossing (two levels)."
+    ],
+    "title": "Campaign operations"
+  },
+  {
+    "lines": [
+      "Each people that has joined the Line can be called on in a campaign battle, from the bar under the castle's abilities, while a wave is on. Who comes is free and temporary: they leave when their time is up, when the wave ends or when downed (no graves, nothing lost).",
+      "Emergency Fortification (The Engineers' Guild; 2 a battle, 60 s between): Stonehollow's masons shore up the castle: repairs 15% of its health and every wall, and the castle takes half damage for 20s.",
+      "From the Shadows (The Woodland Watch; 2 a battle, 45 s between): Three Elven Assassins step out of hiding where you click, even behind enemy lines. They leave after 40s or when the wave ends.",
+      "Mercy's Intervention (The Sanctuary; 2 a battle, 60 s between): Sisters of the Sanctuary run out from the gate: every downed troop gets back up (50% health), every troop heals 30%, and three Healers stay to tend the wounded for 45s.",
+      "Grand Battery (The Mining Guild; 1 a battle, 90 s between): Deepdelve hauls up three mortars (Cannoneers, mortar tubes fitted) where you click, already built. They're towed away after 45s or when the wave ends.",
+      "Winter's Wrath (The Northern Covenant; 1 a battle, 90 s between): The Covenant calls a blizzard down on the field for 12s: every enemy is slowed hard and chilled for damage. Your troops are wrapped against it and unharmed.",
+      "Order's Vanguard (The Martial Order; 2 a battle, 50 s between): Three elite Martial Artists of the Order, well trained, join the fight where you click. They leave after 40s or when the wave ends.",
+      "Golden Company (The Free Cities; 2 a battle, 50 s between): Free Cities mercenaries, paid in advance: two Swordsmen, two Pikemen and two Archers where you click. Their contract ends after 45s or when the wave does.",
+      "Arcane Convergence (The Mage Conclave; 2 a battle, 60 s between): The Conclave opens a magical nexus where you click: for 15s it strikes every enemy within 15 ft once a second and slows them."
+    ],
+    "title": "Faction reinforcements"
+  },
+  {
+    "lines": [
+      "Named leaders who take the field themselves, one a campaign battle, once their people are in the Line. Tougher than any soldier, with an aura and an ability of their own instead of upgrade paths. Downed, a champion is carried back to the castle and can go out again later: never lost for good.",
+      "Captain Maren Hale (a Knight, from the start; 45 s between abilities): Knights and Pikemen near her fight 10% harder and take 10% less. Hold the Line!: for 12s every Knight and Pikeman within 24 ft deals 30% more and takes 30% less, and the downed among them get back up.",
+      "Forewoman Dagna Coalbright (an Alchemist, with The Mining Guild; 50 s between abilities): Emplacements near her fire 15% faster. Grand Repairs: every emplacement and wall within 26 ft standing is patched up by half, and they fire 40% faster for 15s.",
+      "Mother Ilse Varrow (a Healer, with The Sanctuary; 55 s between abilities): Every troop near her takes 8% less damage. Mass Mending: every troop on the field heals 40% of its health, and the downed within 32 ft get back up.",
+      "Abbot Kaito Ren (a Martial Artist, with The Martial Order; 40 s between abilities): Martial Artists near him strike 15% harder and move 10% faster. Hundred Palms: every enemy within 13 ft is struck hard and stunned for 2s.",
+      "Warden Sylla Thorne (an Archer, with The Woodland Watch; 40 s between abilities): Archers and Assassins near her strike 10% harder. Warden's Volley: an arrow into each of the 12 enemies nearest her, hard.",
+      "Matriarch Ysra Frostvein (a Frost Witch, with The Northern Covenant; 50 s between abilities): Frost Witches near her strike 15% harder. Frozen Pact: every enemy within 20 ft is frozen solid for 3s."
+    ],
+    "title": "Champions"
+  },
+  {
+    "lines": [
+      "On the campaign map, at Dawnspire's foot: every soldier lost for good, by name, with their rank, where they fell and what they did; the champions; and what the Line has done.",
+      "Kept in the campaign's save. \"Their names are kept here, and what they did. No one holds the line alone.\""
+    ],
+    "title": "The Hall of Remembrance"
+  },
+  {
+    "lines": [
+      "The kinds of battle, each with its own way to win and lose. The campaign has them all; Battle Modes has one to try of each kind marked (Battle Modes).",
+      "Castle Defense: The classic battle: hold the castle.",
+      "Multiple Positions (Battle Modes): Defend several positions at once. Lose too many and it's over.",
+      "Hold the Pass (Battle Modes): No castle: stop them getting past your lines.",
+      "Protect the Objective (Battle Modes): Keep it standing while it works, again and again.",
+      "Evacuation (Battle Modes): Get the villagers to safety. No pauses.",
+      "Capture and Hold (Battle Modes): Take the ground, then hold it. No pauses.",
+      "Convoy Escort (Battle Modes): Keep the wagon rolling through the ambushes.",
+      "Fighting Retreat (Battle Modes): Hold, fall back, get out, and march on.",
+      "Siege Defense (Battle Modes): Ring after ring of walls: fall back, hold the keep.",
+      "Relief Force (Battle Modes): March to a town under siege before it falls.",
+      "Counteroffensive (Battle Modes): Hold, then strike back and take the field.",
+      "Last Stand (Battle Modes): No recruits: the army you have is all.",
+      "Encirclement (Battle Modes): Surrounded: they come from every side."
+    ],
+    "title": "Battle types"
+  },
+  {
+    "lines": [
+      "Ten handmade battles (the title menu's Challenges), each testing one side of command, with a fixed number of waves. A medal for each: bronze for a win, silver and gold for doing it better. Rewards are only for show.",
+      "The Last Ten (10 waves): Ten soldiers. No more, ever: a fallen troop bought back counts as a new one.",
+      "Unbreakable (8 waves): Not one troop may be downed. Keep them alive, behind walls and healers.",
+      "Steel and Blood (10 waves): Blades only: Knights, Pikemen, Martial Artists and Assassins. No bows, no spells, no engines.",
+      "Arcane Supremacy (10 waves): Magic only: Mages, Frost Mages, Alchemists, Healers and Bards, their spells and the Obelisk.",
+      "No Stone Left Standing (10 waves): No walls and no towers: nothing built at all. Flesh and steel hold this line.",
+      "Against the Giants (8 waves): Few foes, all of them huge, and most of those elites. Hit hard and focus fire.",
+      "The Endless Hunt (10 waves): They don't want the castle. They want your soldiers, every one of them, wherever they stand.",
+      "A Poor Man's War (10 waves): Bounties and wave pay come at less than half. Spend every coin as if it were your last.",
+      "United We Stand (10 waves): Field every people of the alliance: a troop or work of all eight factions before the last wave falls.",
+      "Hold Until Dawn (15 waves): No breathing space: each wave comes moments after the last arrives. Hold through the night."
+    ],
+    "title": "Challenge mode"
+  },
+  {
+    "lines": [
+      "A run along a branching road of 8 columns: a battle first, the Warlord's Host at the end. The same army goes the whole way: its soldiers keep their ranks, their wounds (a troop downed at a battle's end comes on with 25% health) and their deaths. Choose a company to set out with and 220g.",
+      "The Line Company: Knights, a Pikeman and Archers: steady.",
+      "Woodland Scouts: Archers, an Assassin and a Healer: quick.",
+      "The Arcane Circle: Mages, a Healer and two Knights: fragile.",
+      "Battles on the road: Battle (gold), Ambush (gold), Rescue (gold, and grateful hands), Siege (gold), Relief (gold, and a defender or two), Counterattack (gold), Encircled (gold), Elite foes (a relic), Desperate ground (much gold and a relic). The danger each shows is what it holds.",
+      "Merchant (relics, recruits, masons): A trader's wagon at the crossroads. Everything has a price.",
+      "Rest camp (walls, drill or a recruit (one)): A fire, a roof, a night's sleep. There's time for one thing.",
+      "Training ground (upgrades or experience): An old drill yard with a sergeant who'll work for coin.",
+      "Abandoned fort (salvage or stronger walls): Empty walls and a full storeroom.",
+      "Faction envoy (an ally joins): An envoy of one of the peoples, with soldiers to spare.",
+      "Wounded soldiers (recruits, or goodwill): Survivors of a lost patrol, hurt but standing.",
+      "Old shrine (a relic, at a price): Moss on the steps and something humming in the stone.",
+      "Relic (a relic): Something old glints in the grass.",
+      "Stops between battles don't heal: troops recover soon after the next battle starts. Emplacements and walls left on a field come back as 50% of their cost."
+    ],
+    "title": "Expedition"
+  },
+  {
+    "lines": [
+      "Old things of the peoples of the Line, found on an Expedition (in elite and desperate battles, shrines, merchants and the road). Each changes how a battle plays. At most 6 carried, never two of one; a full pack means leaving one behind. Rarity: common, rare or legendary (offered 60 / 30 / 10 times in a hundred; a merchant asks 90g / 160g / 260g).",
+      "Safeguards: the Banner raises one troop a wave, no more; gold relics are a share of what's earned, never gold from nothing; no relic halves a cooldown or more.",
+      "Banner of the First Oath (legendary): The first troop downed each wave rises again at once, at half health. Carried at Ashwatch when the Line was first sworn.",
+      "Greenwood's Fang (rare): Assassins strike 25% harder and move 10% faster. A wolf's tooth on a cord, from the Woodland Watch.",
+      "Heart of the Mountain (common): Barricades have 50% more health. A stone from the deepest seam of Stonehollow.",
+      "Frozen Tear (rare): Freezing and chill last 40% longer. It has never melted, not even in Dawnspire's forges.",
+      "Bell of Mercy (rare): A troop healed takes 25% less damage for 3 seconds. Rung over the wounded at Mercy Vale.",
+      "Coin of the Free Cities (common): Selling gives back 25% more gold. Good in any market from here to the sea.",
+      "Ember of Dawnspire (rare): The castle's abilities recharge 25% faster. A coal from the great beacon, still warm.",
+      "Broken Crown (legendary): Your troops deal 30% more damage; every foe has 20% more health. Half of the Ogre King's crown. It wants to be whole.",
+      "Quartermaster's Ledger (common): Kills pay 20% more gold. Every coin counted, every debt paid.",
+      "Guild Plans (common): Emplacements and walls cost 20% less. The Engineers' Guild's own drawings, annotated.",
+      "Marching Drum (common): Every troop moves 15% faster. Beaten on the long road north.",
+      "Rim of the Shield Wall (rare): Knights and Pikemen take 10% less damage (armor). All that was left of a shield that held a gate for a day.",
+      "Veteran's Medal (rare): Troops learn 50% faster (veterancy XP). Pinned on by Maren Hale herself.",
+      "Sanctuary Salve (common): Healers heal 35% more. Mercy Vale's recipe, never written down.",
+      "Hawk's Feather (common): Archers reach 12% further. From the Woodland Watch's oldest hawk.",
+      "Ashwatch Keystone (rare): The castle has 30% more health. Prised from the first keep's arch.",
+      "Conclave Lens (rare): Mages and Frost Mages hit 20% harder. Ground by the Mage Conclave to see through the dark.",
+      "Gambler's Die (legendary): Kills pay 25% more gold; the castle has 30% less health. Every face shows six. That's the trouble with it."
+    ],
+    "title": "Relics"
+  },
+  {
+    "lines": [
+      "The battle music follows the battle. Between waves, each region's calm music. A wave begins and its drums come in; many foes at grips with the troops bring a heavier pulse; the enemy at the gates sounds an alarm; a boss arrives with its own sting and a dark drone; when the castle, an objective or the army is nearly gone, the Line's motif rises over everything. Victory and defeat end on the region's own cadence.",
+      "Changes fade slowly and hold a while (no flicker). Nothing plays over a story scene. The music volume covers all of it; with the music off, the old victory and defeat sounds play.",
+      "The Line's motif is the alliance's own tune, played by each people in its own way:",
+      "Ashwatch: brass, over military drums.",
+      "Stonehollow: brass, over anvils and drums.",
+      "Woodland Watch: woodwinds, over hand drums.",
+      "Sanctuary: a choir, over soft timpani.",
+      "Mining Guild: low brass, over heavy drums.",
+      "Northern Covenant: bells, over soft timpani.",
+      "Martial Order: plucked strings, over great drums.",
+      "Free Cities: fiddles, over tambourine and drum.",
+      "Mage Conclave: glassy, ringing tones, over soft timpani.",
+      "The United Line: brass, over war drums. At Dawnspire the peoples take the motif in turn, then all play it together."
+    ],
+    "title": "Music of the Line"
+  },
+  {
+    "lines": [
+      "Settings (the title menu) and the in-battle Menu: music and effects volumes, and how busy the field looks.",
+      "Effects: Full (everything), Reduced (small bursts and sparkles thinned once the field is busy; fewer falling bodies), Minimal (only the big effects: attacks' beams and bolts, large blasts, a boss's).",
+      "Combat text: All, Key only (no gold, damage or healing numbers; promotions, synergies, formations and abilities still named), Off (no floating words; the notices and messages stay).",
+      "Wardrobe (the title menu): each of the ten troops in its own outfits or another costume, everywhere it's drawn. Only a look: Knight as Samurai, Pikeman as Legionary, Archer as Corsair, Mage as Astromancer, Frost Witch as Aurora Spirit, Assassin as Ninja, Healer as Plague Doctor, Bard as Glam Rock, Alchemist as Clockwork Tinker, Martial Artist as Luchador.",
+      "All three are kept with the volumes, not in a save."
+    ],
+    "title": "Settings and the Wardrobe"
   }
 ]

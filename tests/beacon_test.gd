@@ -5,8 +5,9 @@ extends SceneTree
 ##   Godot --headless --path . --fixed-fps 60 -s tests/beacon_test.gd [-- SECTIONS]
 ## Prints one "ok"/"FAIL" line per check and a total; exits 1 if anything failed.
 ##
-## U  Unlocks: both are campaign-only for now (Classic and Freeplay unchanged); the Gateway
-##    comes with the Mage Conclave, the Beacon with Sable Crossing secured
+## U  Unlocks: in the campaign the Gateway comes with the Mage Conclave, the Beacon with
+##    Sable Crossing secured; since Phase 7 both are open in Classic and Freeplay (placeable,
+##    hotkeys 9 and 0), but not in the Tutorial
 ## H  Hidden foes: can't be targeted until found; found by a troop close by, by being
 ##    struck, by attacking, in a Beacon's light (a deeper one needs Piercing Light) and
 ##    always in the Light of the Dawn; drawn faint while hidden
@@ -126,11 +127,31 @@ func _hide(e, level := 1) -> void:
 
 func _unlocks() -> void:
 	await _fresh(false)
-	check(not main.missions.allowed("beacon") and not main.missions.allowed("gateway"), "outside the campaign, no Beacon or Gateway (Classic unchanged)")
+	check(main.missions.allowed("beacon") and main.missions.allowed("gateway"), "Classic: the Beacon Tower and the Runic Gateway are open (Phase 7)")
 	check(main.missions.allowed("tower"), "...the old emplacements as before")
 	main.placing_type = "beacon"
 	main.hiring.hire_at(Vector2(300, 600))
-	check(main.battlefield.get_warriors().filter(func(w): return w.kind == "beacon").is_empty(), "...and none can be placed")
+	main.placing_type = ""
+	check(main.battlefield.get_warriors().filter(func(w): return w.kind == "beacon").size() == 1, "...and a Beacon can be placed")
+	main.free()
+	main = load("res://main.tscn").instantiate()
+	main.records_path = ""
+	root.add_child(main)
+	await _frames(3)
+	main.hud.picking = true
+	main.setup.choose_mode("freeplay")
+	await _frames(2)
+	check(main.missions.allowed("beacon") and main.missions.allowed("gateway"), "Freeplay: both open")
+	main.free()
+	main = load("res://main.tscn").instantiate()
+	main.records_path = ""
+	root.add_child(main)
+	await _frames(3)
+	main.hud.picking = true
+	main.setup.choose_mode("tutorial")
+	await _frames(2)
+	check(not main.missions.allowed("beacon") and not main.missions.allowed("gateway") and main.missions.lock_note("beacon") == "Not in the Tutorial",
+			"the Tutorial: neither, so it teaches as before")
 	check((CD.FACTIONS["spires"]["unlocks"] as Array).has("gateway"), "the Mage Conclave brings the Runic Gateway")
 	check(CD.MILESTONE_UNLOCKS.get("beacon", "") == "sable", "the Beacon Tower comes with Sable Crossing secured")
 	var c = root.get_node("Campaign")

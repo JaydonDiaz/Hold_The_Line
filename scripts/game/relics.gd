@@ -90,6 +90,7 @@ func _on_down(d: Dictionary) -> void:
 	(func():
 		if is_instance_valid(w) and not w.is_active() and w.hp <= 0.0 and not main.game_over:
 			w.revived(0.5)
+			_shown(w, "first_oath")
 			main.hud.show_message("The Banner of the First Oath: %s rises again!" % w.label)).call_deferred()
 
 
@@ -99,6 +100,7 @@ func on_heal(w) -> void:
 		return
 	var fx: Array = RD.RELICS["bell_of_mercy"]["effect"]["ward"]
 	if not warded.has(w):
+		_shown(w, "bell_of_mercy")
 		Modifiers.set_mod(w, "relic:bell_ward", {"armor": float(fx[0])})
 		var share: float = w.hp / maxf(w.max_hp, 1.0)
 		w._apply_upgrades()
@@ -129,3 +131,24 @@ func on_enemy(e) -> void:
 
 
 const Warrior = preload("res://scripts/troops/warrior.gd")
+const SHOWN := {   # a relic going off on the field: its colour, and the word over the troop
+	"first_oath": [Color(1.0, 0.85, 0.35), "First Oath!", 36.0],
+	"bell_of_mercy": [Color(0.7, 0.9, 1.0), "Bell of Mercy", 0.0],
+}
+
+
+## A relic's moment on the field: a flash of its colour round the troop and its name (the
+## Bell's only now and then: it rings on every heal), told on the event bus too.
+func _shown(w, id: String) -> void:
+	var s: Array = SHOWN[id]
+	if float(s[2]) > 0.0:
+		main.effects.spawn_burst(w.position, float(s[2]), s[0])
+		main.effects.spawn_sparkle(w.position, s[0])
+	else:
+		main.effects.spawn_note(w.position + Vector2(0, -20), s[0])
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_told.get(id, -99.0)) > 6.0:
+		_told[id] = now
+		main.effects.spawn_text(w.position + Vector2(0, -54), str(s[1]), s[0])
+	main.events.emit("relic", {"id": id, "unit": w})
+var _told := {}   # relic -> when its name last floated up
