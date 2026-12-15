@@ -9,6 +9,7 @@ extends Control
 
 signal finished
 
+const Controls = preload("res://scripts/game/controls.gd")
 const CD = preload("res://scripts/data/campaign_data.gd")
 const Sprites = preload("res://scripts/art/sprites.gd")
 const Portraits = preload("res://scripts/campaign/portraits.gd")
@@ -45,6 +46,8 @@ var text_label: Label
 var name_label: Label
 var sub_label: Label
 var hint: Label
+var hint_base := ""          # the hint in mouse-and-keys words (controls.gd says it for the scheme in use)
+var skip_btn: Button = null  # on a touchscreen: there's no Esc to skip with
 var title_label: Label
 var portrait: TextureRect
 var frame: ColorRect
@@ -87,6 +90,7 @@ func _ready() -> void:
 	hint = _label(Vector2(16, H - 34), Vector2(W - 32, 22), 13)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.add_theme_color_override("font_color", Color(0.55, 0.52, 0.48))
+	_add_skip(Vector2(16, H - 44))
 	title_label = _label(Vector2(0, 250), Vector2(W, 80), 40)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.add_theme_color_override("font_color", Color(1, 0.85, 0.35))
@@ -166,7 +170,8 @@ func _next() -> void:
 		typing.kill()
 	typing = create_tween()
 	typing.tween_property(text_label, "visible_ratio", 1.0, maxf(0.3, text.length() / READ_SPEED)).set_delay(0.5)
-	hint.text = ("Click to begin" if s["scene"] == "title" else "Click or Space to continue  ·  Esc to skip") + ("   %d/%d" % [at + 1, scenes.size()] if scenes.size() > 1 else "")
+	hint_base = ("Click to begin" if s["scene"] == "title" else "Click or Space to continue  ·  Esc to skip") + ("   %d/%d" % [at + 1, scenes.size()] if scenes.size() > 1 else "")
+	_say_hint()
 
 
 ## How long the current scene plays before moving on by itself.
@@ -228,8 +233,16 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _pad(event):
+		return
+	if event is InputEventScreenTouch and event.pressed and not Controls.touch():
+		Controls.notice(event)
+		_say_hint()   # (a touch: taps from now on, and the Skip button)
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	if not Controls.scheme == "mouse":
+		Controls.notice(event)
+		_say_hint()
 	match event.keycode:
 		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
 			advance()
@@ -1942,3 +1955,35 @@ func _draw_conquest() -> void:
 	for i in kinds.size():
 		_walker(kinds[i], 60 - i * 9 + (i % 2) * 4, 136 + i * 2.5, i * 0.3, 3.0)
 
+
+## The hint in the words of the scheme in use, and the Skip button only on a touchscreen.
+func _say_hint() -> void:
+	hint.text = Controls.say(hint_base)
+	if skip_btn != null:
+		skip_btn.visible = Controls.touch()
+
+
+func _add_skip(at: Vector2, parent: Control = null) -> void:
+	skip_btn = Button.new()
+	skip_btn.text = "Skip"
+	skip_btn.position = at
+	skip_btn.size = Vector2(96, 38)
+	skip_btn.focus_mode = Control.FOCUS_NONE
+	skip_btn.visible = Controls.touch()
+	skip_btn.pressed.connect(skip)
+	(parent if parent != null else self).add_child(skip_btn)
+
+
+## A controller: A goes on, B or Start skips (and the hint speaks of buttons from then on).
+func _pad(event: InputEvent) -> bool:
+	if not (event is InputEventJoypadButton) or not event.pressed:
+		return false
+	Controls.notice(event)
+	_say_hint()
+	match event.button_index:
+		JOY_BUTTON_A:
+			advance()
+		JOY_BUTTON_B, JOY_BUTTON_START:
+			skip()
+	get_viewport().set_input_as_handled()
+	return true

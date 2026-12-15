@@ -724,6 +724,13 @@ func show_unit_card(w, at: Vector2) -> void:
 	var pos := at + Vector2(22, -hover_card.size.y / 2.0)
 	if pos.x + hover_card.size.x > ui_w - 4.0:
 		pos.x = at.x - 22.0 - hover_card.size.x   # flip to the left of the mouse near the right edge
+	if compact or pos.x < 4.0:
+		# A phone (or a card too wide for either side): the card across the screen, above the
+		# finger if it fits there, else below it, so neither the finger nor an edge hides it.
+		pos.x = (ui_w - hover_card.size.x) / 2.0
+		var above := at.y - 40.0 - hover_card.size.y
+		pos.y = above if above >= 4.0 else at.y + 40.0
+	pos.x = clampf(pos.x, 4.0, maxf(4.0, ui_w - hover_card.size.x - 4.0))
 	pos.y = clampf(pos.y, 4.0, maxf(4.0, panel_top - hover_card.size.y - 4.0))
 	hover_card.position = pos
 
@@ -881,6 +888,35 @@ func _fit_texts() -> void:
 		if card.has("tier"):
 			_fit_label(card["tier"], 10)
 	_fit_label(info_label, 8)
+
+
+## A button whose words are wider than it gets a smaller font, down to `smallest` (an
+## order's name on a phone's narrow buttons: "Disengage", "Focus fire…").
+func _fit_button(b: Button, smallest := 9, width := -1.0) -> void:
+	var font: Font = b.get_theme_font("font")
+	var size: int = b.get_theme_font_size("font_size")
+	if width < 0.0:
+		width = b.size.x
+	var room := width - b.get_theme_stylebox("normal").get_minimum_size().x - 2.0   # (inside its padding; a button grows to its words, so the width it's meant to have)
+	var widest := func(sz: int) -> float:
+		var w := 0.0
+		for line in b.text.split("\n"):
+			w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
+		return w
+	var tall := b.size.y - b.get_theme_stylebox("normal").get_minimum_size().y
+	var two := b.text.replace(" ", "\n") if b.text.count(" ") == 1 and not b.text.contains("\n") else ""
+	while size > smallest and widest.call(size) > room:
+		# Two words on two lines, where the button's tall enough for them, before a size
+		# too small to read.
+		if two != "" and size <= 12:
+			var one := b.text
+			b.text = two
+			if widest.call(size) <= room and font.get_height(size) * 2.0 <= tall + 2.0:
+				break
+			b.text = one
+		size -= 1
+	_font_size(b, "font_size", size)
+	b.size.x = maxf(width, b.get_combined_minimum_size().x)
 
 
 ## A label whose wrapped text would spill out of its box gets a smaller font, a point at a
@@ -1639,7 +1675,7 @@ func _grave_card(card: Dictionary, grave, p: int) -> void:
 
 
 func show_message(text: String) -> void:
-	message_label.text = text
+	message_label.text = Controls.say(text)
 	# (Under the battle's status line in the corner, where there is one, not over it.)
 	var m = get_parent()
 	message_label.position.y = 78.0 if m != null and m.get("missions") != null and m.started and m.missions.scripted() and m.rules != null and _status_text(m) != "" else 20.0
@@ -1665,6 +1701,8 @@ func show_foe(kind: String, title: String, tip: String) -> void:
 	for b in [contract_btn, merc_btn]:
 		if b != null and b.visible:
 			below = maxf(below, b.position.y + b.size.y + 8.0)
+	if army != null and army.scout_card != null and army.scout_card.visible:
+		below = maxf(below, army.scout_card.position.y + army.scout_card.size.y + 8.0)   # (under the scouts' report, not over it)
 	foe_card.position = Vector2(-270, below)
 	add_child(foe_card)
 	var icon := TextureRect.new()
@@ -1908,6 +1946,15 @@ func _show_cards(set_name: String) -> void:
 				modes.append(["goto:chd:" + id, c["name"], "%s\n%d waves\n%s" % [Challenges.grade(id), c["waves"],
 						Challenges.MEDALS[medal] + " medal" if medal > 0 else "Not won yet"],
 						MEDAL_COLORS[medal], c["look"], "challenge"])
+			if page2:
+				# The generated trials (challenges.gd): Boss Rush, the day's siege, a draft.
+				var br: Dictionary = Challenges.record(cfg, "boss_rush")
+				modes.append(["goto:chd:boss_rush", "Boss Rush", "A boss every\nwave, the King\nlast\n" + (Challenges.MEDALS[int(br.get("medal", 0))] + " medal" if int(br.get("medal", 0)) > 0 else "Not won yet"),
+						MEDAL_COLORS[int(br.get("medal", 0))], "ogre_king", "challenge"])
+				var day: Dictionary = Challenges.record(cfg, Challenges.daily_id())
+				modes.append(["goto:chd:" + Challenges.daily_id(), "Daily Siege", "Today's siege,\nthe same for\neveryone\n" + ("Best score %d" % int(day["best_score"]) if day.has("best_score") else "Not tried today"),
+						Color(1.0, 0.75, 0.5), "drummer", "challenge"])
+				modes.append(["goto:draft:new", "Draft", "Pick your army\none of three\nat a time, then\nhold with it", Color(0.9, 0.75, 1.0), "bard", "challenge"])
 			if not page2:
 				modes.append(["goto:challenges2", "More", "More\nchallenges", Color(1.0, 0.85, 0.35), "assassin", "challenge"])
 			modes.append(["goto:challenges", "Back", "Back to the\nfirst page", Color(0.8, 0.8, 0.8), "goblin", ""] if page2 else \
@@ -1957,20 +2004,41 @@ func _show_cards(set_name: String) -> void:
 	elif set_name.begins_with("chd:"):
 		# A challenge: its rules and its record, and the way in.
 		var id := set_name.substr(4)
-		var c: Dictionary = Challenges.CHALLENGES[id]
+		var c: Dictionary = Challenges.get_def(id)
 		var cfg := ConfigFile.new()
 		cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
 		var rec: Dictionary = Challenges.record(cfg, id)
 		mode_sub.text = "%s (%s): %s\n%s" % [c["name"], Challenges.grade(id), c["desc"], Challenges.rules_text(id).replace("\n", "; ")]
 		var medal := int(rec.get("medal", 0))
 		var best := "Tried %d, won %d" % [int(rec.get("tries", 0)), int(rec.get("wins", 0))] if not rec.is_empty() else "Not tried yet"
-		if rec.has("best_time"):
+		if rec.has("best_score"):
+			best += "\nBest score %d" % int(rec["best_score"])
+		elif rec.has("best_time"):
 			best += "\nBest %d:%02d\nFewest lost: %d" % [int(rec["best_time"]) / 60, int(rec["best_time"]) % 60, int(rec["fewest_lost"])]
 		modes.append(["battle:ch:%s:%s" % [id, c["difficulty"]], "Begin", (Challenges.MEDALS[medal] + " medal\n" if medal > 0 else "") + best,
 				MEDAL_COLORS[medal], c["look"], "challenge"])
-		var page := "challenges" if Challenges.CHALLENGES.keys().find(id) < CHALLENGE_PAGE else "challenges2"
+		var page := "challenges" if Challenges.CHALLENGES.has(id) and Challenges.CHALLENGES.keys().find(id) < CHALLENGE_PAGE else "challenges2"
+		if id.begins_with("draft-"):
+			modes.append(["goto:draft:new", "Redraft", "Draft a new\narmy", Color(0.9, 0.75, 1.0), "bard", "challenge"])
 		modes.append(["goto:" + page, "Back", "Back to the\nchallenges", Color(0.8, 0.8, 0.8), "goblin", ""])
-		spots = _row_spots(2)
+		spots = _row_spots(modes.size())
+	elif set_name.begins_with("draft:"):
+		# Draft: round by round, one of three; when the army's whole, on to the battle's page.
+		var parts := set_name.split(":")
+		var seed_n := randi() % 1000000 if parts[1] == "new" else int(parts[1])
+		var picked: Array = Array(parts[2].split(".", false)) if parts.size() > 2 else []
+		var r := picked.size() + 1
+		if r > Challenges.DRAFT_ROUNDS:
+			_show_cards("chd:draft-%d-%s" % [seed_n, ".".join(picked)])
+			return
+		mode_sub.text = "Draft, round %d of %d: choose %s\n%s" % [r, Challenges.DRAFT_ROUNDS, "a work to build" if r == Challenges.DRAFT_WORK_ROUND else "a troop",
+				"So far: " + ", ".join(picked.map(func(k): return str(Data.WARRIORS[k]["name"]))) if not picked.is_empty() else "Only what you draft can be hired or built"]
+		for k in Challenges.draft_offers(seed_n, r, picked):
+			var w: Dictionary = Data.WARRIORS[k]
+			modes.append(["goto:draft:%d:%s" % [seed_n, ".".join(picked + [k])], str(w["name"]), "%dg\n%s" % [int(w["cost"]), _short(_plain_desc(w))],
+					w.get("color", Color(0.9, 0.9, 0.9)), k, "challenge"])
+		modes.append(["goto:challenges2", "Back", "Back to the\nchallenges", Color(0.8, 0.8, 0.8), "goblin", ""])
+		spots = top + [Vector2(225, 834)]
 	elif set_name.begins_with("bmd:"):
 		# A scenario: its difficulty.
 		var id := set_name.substr(4)
@@ -2069,6 +2137,26 @@ func _when(unix: int) -> String:
 
 ## Where n narrow cards sit: rows of four along the bottom, clear of the castle (a third row
 ## above them when there are more than eight).
+## A troop's description cut to a card's few short lines.
+static func _short(text: String) -> String:
+	var first := text.split(". ")[0].trim_suffix(".")
+	var words := first.split(" ")
+	var lines := []
+	var line := ""
+	for wd in words:
+		if line != "" and (line + " " + wd).length() > 17:
+			lines.append(line)
+			line = wd
+		else:
+			line = wd if line == "" else line + " " + wd
+	if line != "":
+		lines.append(line)
+	if lines.size() > 3:
+		lines = lines.slice(0, 3)
+		lines[2] = (lines[2] as String).trim_suffix(",") + "…"   # (cut short: said so)
+	return "\n".join(lines)
+
+
 func _narrow_spots(n: int) -> Array:
 	var out := []
 	var rows := ceili(n / 4.0)
@@ -2171,6 +2259,7 @@ const BATTLE_PAGE := 5       # kinds of battle on the Battle Modes' first page (
 const CHALLENGE_PAGE := 6    # challenges on Challenge mode's first page
 const MEDAL_COLORS := [Color(0.85, 0.85, 0.9), Color(0.85, 0.6, 0.35), Color(0.85, 0.88, 0.95), Color(1.0, 0.85, 0.3)]
 const Challenges = preload("res://scripts/mission/challenges.gd")
+const Controls = preload("res://scripts/game/controls.gd")
 const Expedition = preload("res://scripts/expedition/expedition.gd")
 const ExpData = preload("res://scripts/expedition/expedition_data.gd")
 
@@ -2656,7 +2745,7 @@ func show_guide(title_text: String, text: String, section: String, life: float) 
 	head.text = "Field guide: " + title_text
 	var body := _label(card, Vector2(14, 34), Vector2(w - 28, 56), Color(0.92, 0.92, 0.88), 14)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.text = text
+	body.text = Controls.say(text)
 	var ok := _button(card, Vector2(w - 124, 92), Vector2(110, 32), "Got it")
 	ok.pressed.connect(card.queue_free)
 	var idx := -1
@@ -2739,7 +2828,7 @@ func show_codex(section := -1) -> void:
 		var body := ""
 		for l in s["lines"]:
 			body += "• %s\n" % l
-		text.text = body.strip_edges()
+		text.text = Controls.say(body.strip_edges())
 		scroll.add_child(text)
 	var close := _button(panel, Vector2(310 if section >= 0 else 240, 876), Vector2(120, 44), "Done")
 	close.pressed.connect(dim.queue_free)
@@ -3394,6 +3483,7 @@ func _order_row(box: Panel, y: float, label: String, field: String, keys: Array,
 		var b := _button(box, Vector2(x0 + i * (bw + 4.0), y), Vector2(bw, ORDER_ROW - 2.0), names[key])
 		b.toggle_mode = true
 		_font_size(b, "font_size", (13 if bw < 70.0 else 14) if compact else (11 if bw < 70.0 else 12))
+		_fit_button(b, 9, bw)
 		b.tooltip_text = tips.get(key, "")
 		b.pressed.connect(func(): _order_from_box(field, key))
 		btns[key] = b

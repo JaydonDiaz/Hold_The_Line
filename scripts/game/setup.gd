@@ -5,6 +5,7 @@ extends RefCounted
 
 const Wardrobe = preload("res://scripts/game/wardrobe.gd")
 const Clutter = preload("res://scripts/game/clutter.gd")
+const Controls = preload("res://scripts/game/controls.gd")
 const Main = preload("res://scripts/main.gd")
 const Data = preload("res://scripts/data/data.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -192,6 +193,10 @@ func _fit_screen() -> void:
 	main.position = main.margin
 	main.hud.offset = main.margin
 	main.hud.touch = main.missions.on_phone()   # (a phone held so it gets the desktop layout still has no mouse or keys)
+	if main.hud.touch:
+		Controls.scheme = "touch"   # (what the help and the story say to press: controls.gd)
+	elif Controls.scheme == "touch":
+		Controls.scheme = "mouse"
 	main.hud.layout(new_w, view.y if phone else Hud.HEIGHT, phone)
 	if new_w != main.FIELD_W:
 		var old_w := main.FIELD_W

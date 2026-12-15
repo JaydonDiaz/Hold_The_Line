@@ -11,6 +11,7 @@ const Data = preload("res://scripts/data/data.gd")
 
 var main
 var id := ""
+var def := {}            # its definition (challenges.gd: one of the ten, or a generated one)
 var rules := {}
 var hired := {}          # instance id -> kind: every troop hired this battle (rebuys too)
 var fielded := {}        # faction -> true: those whose troops or works have been on the field
@@ -20,12 +21,13 @@ var time := 0.0          # seconds of battle
 
 ## The challenge for this battle's mission, or null when it isn't one.
 static func make(m, mission: Dictionary):
-	if not mission.has("challenge") or not CH.CHALLENGES.has(str(mission["challenge"])):
+	if not mission.has("challenge") or not CH.exists(str(mission["challenge"])):
 		return null
 	var c = load("res://scripts/game/challenge.gd").new()
 	c.main = m
 	c.id = str(mission["challenge"])
-	c.rules = CH.CHALLENGES[c.id]["rules"]
+	c.def = CH.get_def(c.id)
+	c.rules = c.def["rules"]
 	m.events.on("troop_hired", c._on_hired)
 	m.events.on("troop_down", c._on_down)
 	return c
@@ -52,7 +54,7 @@ func allows(key: String) -> bool:
 
 ## Why `key` can't be used in this challenge ("" if it can).
 func reason(key: String) -> String:
-	var name: String = CH.CHALLENGES[id]["name"]
+	var name: String = def["name"]
 	if key.begins_with("ability:"):
 		if rules.has("abilities") and not (rules["abilities"] as Array).has(key.substr(8)):
 			return "Not in %s" % name
@@ -140,10 +142,16 @@ func medal(won: bool) -> int:
 	return 1
 
 
+var last_score := 0      # the Daily Siege's score, once it's over
+
+
 ## Keeps the battle in records.cfg; returns the end screen's record line.
 func finish(won: bool) -> String:
 	var got := medal(won)
 	var line := ("%s medal" % CH.MEDALS[got]) if won else "Not this time"
+	if def.get("scored", false):
+		last_score = CH.score(main.wave if won else main.waves.waves_survived(), won, main.castle_hp / maxf(1.0, main.castle_max), time, main.stats.lost)
+		line = "Score %d" % last_score + (" (%s medal)" % CH.MEDALS[got] if won else "")
 	if main.records_path == "":
 		return line
 	var cfg := ConfigFile.new()
@@ -162,9 +170,17 @@ func finish(won: bool) -> String:
 		if not rec.has("fewest_lost") or main.stats.lost < int(rec["fewest_lost"]):
 			rec["fewest_lost"] = main.stats.lost
 	rec["best_waves"] = maxi(int(rec.get("best_waves", 0)), main.waves.waves_survived() if not won else main.wave)
+	if def.get("scored", false):
+		if last_score > int(rec.get("best_score", -1)):
+			if rec.has("best_score"):
+				line += ", a new best (was %d)" % int(rec["best_score"])
+			rec["best_score"] = last_score
+		elif rec.has("best_score"):
+			line += " (today's best: %d)" % int(rec["best_score"])
+		cfg.set_value("daily", "days", int(cfg.get_value("daily", "days", 0)) + (1 if int(rec["tries"]) == 1 else 0))
 	cfg.set_value("challenge", id, rec)
 	cfg.save(main.records_path)
-	if won and before == 0:
+	if won and before == 0 and CH.CHALLENGES.has(id):   # (the ten only)
 		main.achieve.grant("challenger")
 	if CH.won_count(cfg) >= CH.CHALLENGES.size():
 		main.achieve.grant("trials")
@@ -174,6 +190,8 @@ func finish(won: bool) -> String:
 ## How it went, for the end screen.
 func summary(won: bool) -> String:
 	if not won:
-		return failed if failed != "" else "%s: you held %d of %d waves." % [CH.CHALLENGES[id]["name"], main.waves.waves_survived(), CH.CHALLENGES[id]["waves"]]
-	return "%s won in %d:%02d, %d lost for good, the castle at %d%%." % [CH.CHALLENGES[id]["name"], int(time) / 60, int(time) % 60,
+		return (failed if failed != "" else "%s: you held %d of %d waves." % [def["name"], main.waves.waves_survived(), def["waves"]]) \
+				+ ("  Score %d." % last_score if def.get("scored", false) else "")
+	var won_line := "%s won in %d:%02d, %d lost for good, the castle at %d%%." % [def["name"], int(time) / 60, int(time) % 60,
 			main.stats.lost, roundi(100.0 * main.castle_hp / maxf(1.0, main.castle_max))]
+	return won_line + ("  Score %d." % last_score if def.get("scored", false) else "")

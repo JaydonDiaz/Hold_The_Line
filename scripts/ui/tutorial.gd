@@ -4,6 +4,7 @@ extends Control
 ## (hire a Swordsman, start a wave, buy an upgrade...) or has a Next button, and a
 ## pulsing outline points at the button to use. The castle can't fall meanwhile.
 
+const Controls = preload("res://scripts/game/controls.gd")
 const Barricade = preload("res://scripts/troops/barricade.gd")
 const Data = preload("res://scripts/data/data.gd")
 const WIDTH := 640.0
@@ -109,7 +110,7 @@ func _show_step() -> void:
 	var s: Array = steps[step]
 	shown = 0.0
 	title.text = "%s   (%d/%d)" % [s[0], step + 1, steps.size()]
-	body.text = s[1]
+	body.text = Controls.say(s[1])   # (in a touchscreen's or a controller's words there)
 	next_btn.visible = s[3] == "" or s[3] == "retargeted" or s[3] == "end"
 	next_btn.text = "Next"
 	skip_btn.visible = s[3] != "end"

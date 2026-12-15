@@ -104,6 +104,7 @@ const GatewaysCtl = preload("res://scripts/game/gateways.gd")
 var gateways: GatewaysCtl = GatewaysCtl.new(self)
 const AchieveCtl = preload("res://scripts/game/achievements.gd")
 var achieve: AchieveCtl = AchieveCtl.new(self)
+const Controls = preload("res://scripts/game/controls.gd")
 var music = preload("res://scripts/game/music_director.gd").new(self)   # Phase 7: the dynamic battle music (state layers, stings, cadences)
 var guide = preload("res://scripts/game/guide.gd").new(self)   # Phase 7: the field guide (a mechanic explained the first time it comes up)
 var relics = preload("res://scripts/game/relics.gd").new(self)   # Phase 6: relics carried into an Expedition battle (none elsewhere)
@@ -262,6 +263,7 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	Controls.notice(event)   # (mouse, touch or a controller: what the help says to press)
 	input.on_input(event)
 
 

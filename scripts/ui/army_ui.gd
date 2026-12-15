@@ -184,7 +184,7 @@ func _refresh_scouts(main, on: bool) -> void:
 		show = scout_text.text != ""
 	scout_btn.visible = show
 	scout_btn.set_pressed_no_signal(scout_open)
-	scout_card.visible = show and scout_open
+	scout_card.visible = show and scout_open and not (army_box != null and is_instance_valid(army_box))   # (not over the Army list)
 	var top := 40.0 if not hud.boss_bar.visible else 70.0
 	scout_btn.position = Vector2(8, top)
 	scout_card.position = Vector2(8, top + 26.0)

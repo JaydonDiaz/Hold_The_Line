@@ -48,6 +48,10 @@ static func fonts() -> void:
 		f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		f.hinting = TextServer.HINTING_NONE
 		f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	# No ligatures: Pixelify Sans's "fi" ligature draws as a capital A at these sizes
+	# ("first" read "Arst", "Focus fire" "Focus Are").
+	var ts := TextServerManager.get_primary_interface()
+	font.opentype_feature_overrides = {ts.name_to_tag("liga"): 0, ts.name_to_tag("clig"): 0}
 
 
 ## Sets the look on the whole game. It goes into Godot's own default theme (every control

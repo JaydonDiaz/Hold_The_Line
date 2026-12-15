@@ -179,6 +179,20 @@ Shared pieces
 - [x] Beacon Tower and Runic Gateway in Classic, Freeplay, Battle Modes and the Expedition (not the Tutorial)
 - [x] Balance and performance review; save compatibility and full regression (see the Phase 7 report)
 
+### Phase 8 — After the expansion (started 2026-12-14)
+From a review of an outside list of ideas: what wasn't built yet and fits the game. In order:
+- [x] Boss Rush, the Daily Siege and Draft (generated trials beside the ten challenges: `challenges.gd`
+      `get_def`, played and recorded by `challenge.gd`; tests/trials_test.gd)
+- [x] Phones: the troop screens' text, and words for the control scheme in use (`game/controls.gd`;
+      tests/controls_test.gd): see the Phase 8 report
+- [ ] Camera zoom; controller support in battle; accessibility (colour-blind marks, text size)
+- [ ] Idle, attack and death frames in the code-drawn style
+- [ ] Morale; multi-stage bosses; enemy adaptation to the player's army
+- [ ] Weather across the game; destructible bridges and walls
+- [ ] Rival commanders; reputation; shifting territories and an upgradeable home; New Game Plus
+- [ ] A full scenario editor; a post-battle timeline and heatmap
+- [ ] A bot that plays the Expedition, relief and the challenges (balance numbers for them)
+
 ## 5. Deviations from the spec (and why)
 
 - **Knight = `swordsman`.** The code's kind for the Knight is `swordsman`; kept, to save renaming.
@@ -630,6 +644,35 @@ records. New settings (display, guide) are sections of user://settings.cfg read 
 **Known issues / for later**: a bot that plays relief, counteroffensive, the challenges and the
 Expedition (for real balance numbers there); music balance is by level checks, not listened to here
 (demo WAVs in the session notes for the user's ears).
+
+### Phase 8 report, part 1 (2026-12-14)
+
+**Trials** (Challenges, page 2): *Boss Rush* (a boss every wave: the Warlord, a wyvern, the Ash
+Marshal, the five regional commanders, the King last); the *Daily Siege* (the date picks one of
+eight rules, the foes and two bosses: the same siege for everyone that day; scored, 100 a wave
+held, a win 500 more plus the castle's share and quickness, less 25 a troop lost; the day's best
+kept); *Draft* (five rounds of one-of-three, a work in round four; only what's drafted can be
+hired or built). All three are challenge missions played and recorded like the ten; none counts
+toward "Won: n/10" or the two Challenge achievements. challenges_test's page-2 check changed with it.
+
+**Phones**, from a report of text problems while looking at troops:
+- A troop's card on a phone flipped left of the finger for a troop on the right and ran off the
+  screen (its text cut off); now it's laid across the screen above the finger (below it if there's
+  no room), always on the screen.
+- The More orders' buttons grew over each other (Disengage, Focus fire…, Fall-back pt…): a button's
+  words now get smaller to fit, or go on two lines, before they'd be too small to read.
+- The scouts' report was drawn over the Army list (now hidden while it's open), and a new foe's
+  card over the report (now under it).
+- Every screen: the game font's "fi" ligature drew a capital A ("first" read "Arst", "Focus fire"
+  "Focus Are"); ligatures are off.
+
+**Control schemes** (`game/controls.gd`: mouse, touch or a controller, following what's used): the
+story box and cutscenes say "Tap to continue" and show a Skip button on a touchscreen (there was no
+way to skip a story on a phone: it was Esc only), and "A to continue · B to skip" with a controller
+(A and B/Start work there). The Tutorial's steps, the orders' prompts ("Click the enemy… (Esc:
+cancel)"), messages, the field guide and the Codex are said in the scheme's words, without keys.
+The HUD's own touch words (Phase 1's phone work) are unchanged. In-battle controller play is still to
+come (Phase 8's next step); the controller's words for the battle are a first draft until then.
 
 ## 10. Phase 2 working notes (started 2026-12-04)
 

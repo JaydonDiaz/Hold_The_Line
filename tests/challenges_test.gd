@@ -307,7 +307,8 @@ func _m() -> void:
 	hud._show_cards("challenges2")
 	await create_timer(1.0).timeout
 	names = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names.size() == 5 and names[3] == "Hold Until Dawn" and names[4] == "Back", "page 2: the other four and Back (%s)" % ", ".join(names))
+	check(names.size() == 8 and names[3] == "Hold Until Dawn" and names.slice(4) == ["Boss Rush", "Daily Siege", "Draft", "Back"],
+			"page 2: the other four, Boss Rush, the Daily Siege, Draft and Back (%s)" % ", ".join(names))
 	var united: String = (hud.mode_cards[2].get_child(2) as Label).text
 	check(names[2] == "United We Stand" and united.contains("Gold medal"), "...United We Stand's card shows its medal (%s)" % united.replace("\n", " / "))
 	hud._show_cards("chd:steel_blood")

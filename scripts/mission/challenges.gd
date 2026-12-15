@@ -93,11 +93,146 @@ const CHALLENGES := {
 }
 
 
+# --- Generated trials: Boss Rush, the Daily Siege and Draft -----------------------------
+# Played and recorded like the ten (challenge.gd), each from its id alone:
+#   "boss_rush"                  every wave a boss, the Ogre King last
+#   "daily-<yyyymmdd>"           the day's siege: its foes, its rule and its pay from the date,
+#                                the same for everyone who plays that day; scored
+#   "draft-<seed>-<k1.k2...>"    the army drafted (hud.gd's draft cards), the foes from the seed
+# None of them counts toward "Won: n/10" or the Challenge achievements.
+
+const BOSS_RUSH := {"name": "Boss Rush", "stars": 3, "difficulty": "normal", "look": "ogre_king",
+	"desc": "Every wave brings a boss: the Warlord, the Ogre King's five commanders, and at the last the King himself.",
+	"rules": {},
+	"waves": 10, "level": 2, "gold": 700, "count": [3, 1],
+	"pool": {1: ["goblin", "orc"], 3: ["wolf", "skeleton_archer"], 5: ["troll"], 8: ["shieldbearer"]},
+	"extra": {1: ["warlord"], 2: ["wyvern", "orc"], 3: ["ash_marshal"], 4: ["hollowfang", "wolf", "wolf"], 5: ["mourning_hand"],
+		6: ["iron_butcher"], 7: ["forsaken_magister"], 8: ["pale_colossus"], 9: ["warlord", "wyvern", "troll"], 10: ["ogre_king"]},
+	"boss_waves": true}
+
+## The Daily Siege's ingredients: its rule (one of these, by the date) and its foes.
+const DAILY_RULES := [
+	["An open field", {}],
+	["Twelve soldiers", {"max_troops": 12}],
+	["Thin purses", {"gold": 0.6}],
+	["The hunt", {"hunt": true}],
+	["No stone", {"no_build": true}],
+	["Blades only", {"only": MELEE, "abilities": ["horn"], "builds": []}],
+	["Magic only", {"only": ARCANE, "abilities": ["fireball", "lightning", "frost", "heal"], "builds": ["obelisk"]}],
+	["Elites", {}],
+]
+const DAILY_FOES := {1: ["goblin", "orc", "wolf"], 3: ["skeleton_archer", "shieldbearer", "bat", "slime", "drummer"],
+	5: ["troll", "sapper", "beast_handler", "shadowstalker", "boltflinger"], 7: ["oathbreaker", "runestone_golem", "warmage", "gravebinder", "burrower"]}
+const DAILY_BOSSES := ["warlord", "wyvern", "ash_marshal", "hollowfang", "mourning_hand", "iron_butcher", "forsaken_magister", "pale_colossus"]
+
+## What a draft offers: troops in rounds 1-3 and 5, a work in round 4.
+const DRAFT_TROOPS := ["swordsman", "pikeman", "archer", "mage", "frost", "martial", "assassin", "healer", "bard", "alchemist"]
+const DRAFT_WORKS := ["tower", "cannon", "ballista", "obelisk", "medbay", "statue", "mine", "beacon", "gateway"]
+const DRAFT_ROUNDS := 5
+const DRAFT_WORK_ROUND := 4
+
+
+## Today's Daily Siege id (from the clock, or the date given as "yyyy-mm-dd").
+static func daily_id(date := "") -> String:
+	if date == "":
+		date = Time.get_date_string_from_system()
+	return "daily-" + date.replace("-", "")
+
+
+## Every challenge's definition, the ten and the generated ones ({} if there's no such).
+static func get_def(id: String) -> Dictionary:
+	if CHALLENGES.has(id):
+		return CHALLENGES[id]
+	if id == "boss_rush":
+		return BOSS_RUSH
+	if id.begins_with("daily-") and id.length() == 14 and id.substr(6).is_valid_int():
+		return _daily(id)
+	if id.begins_with("draft-"):
+		return _draft(id)
+	return {}
+
+
+static func exists(id: String) -> bool:
+	return not get_def(id).is_empty()
+
+
+## The day's siege, from its date: the same for everyone.
+static func _daily(id: String) -> Dictionary:
+	var day := int(id.substr(6))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("daily:%d" % day)
+	var rule: Array = DAILY_RULES[rng.randi() % DAILY_RULES.size()]
+	var d := "%s-%s-%s" % [id.substr(6, 4), id.substr(10, 2), id.substr(12, 2)]
+	var out := {"name": "Daily Siege", "stars": 2, "difficulty": "normal", "look": "drummer", "daily": d,
+		"desc": "The siege of %s: %s. The same for everyone today; how far you get and how well is your score." % [d, rule[0].to_lower()],
+		"rules": (rule[1] as Dictionary).duplicate(true), "waves": 12, "level": 2, "gold": 520 if not (rule[1] as Dictionary).has("gold") else 640,
+		"count": [6, 2], "pool": _foes(rng), "extra": {}, "scored": true}
+	if rule[0] == "Elites":
+		out["elites"] = {}
+		for w in range(1, 13):
+			out["elites"][w] = 1 + w / 3
+	var bosses := DAILY_BOSSES.duplicate()
+	for w in [6, 12]:
+		out["extra"][w] = [bosses.pop_at(rng.randi() % bosses.size())]
+	out["extra"][9] = ["troll", "troll"]
+	return out
+
+
+## A pool of foes from the seed: two of the first rank, then one from each later one.
+static func _foes(rng: RandomNumberGenerator) -> Dictionary:
+	var pool := {}
+	for w in DAILY_FOES:
+		var from: Array = (DAILY_FOES[w] as Array).duplicate()
+		var n := 2 if w == 1 else 1
+		pool[w] = []
+		for i in n:
+			pool[w].append(from.pop_at(rng.randi() % from.size()))
+	return pool
+
+
+## A draft's battle: only the troops and works drafted, foes from its seed.
+static func _draft(id: String) -> Dictionary:
+	var parts := id.split("-")
+	if parts.size() != 3 or not parts[1].is_valid_int():
+		return {}
+	var kinds: Array = Array(parts[2].split(".", false))
+	if kinds.is_empty() or kinds.any(func(k): return not (DRAFT_TROOPS.has(k) or DRAFT_WORKS.has(k))):
+		return {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("draft:" + parts[1])
+	var troops: Array = kinds.filter(func(k): return DRAFT_TROOPS.has(k))
+	var works: Array = kinds.filter(func(k): return DRAFT_WORKS.has(k))
+	return {"name": "Draft", "stars": 2, "difficulty": "normal", "look": "bard", "drafted": kinds,
+		"desc": "The army you drafted, and nothing else: " + ", ".join(kinds.map(func(k): return str(Data.WARRIORS[k]["name"]))) + ".",
+		"rules": {"only": troops, "builds": works}, "waves": 10, "level": 2, "gold": 560, "count": [6, 2],
+		"pool": _foes(rng), "extra": {6: ["troll"], 10: [DAILY_BOSSES[rng.randi() % DAILY_BOSSES.size()]]}}
+
+
+## Round `r`'s three offers in draft `seed`, none already picked.
+static func draft_offers(seed_n: int, r: int, picked: Array) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("draft:%d:%d" % [seed_n, r])
+	var from: Array = (DRAFT_WORKS if r == DRAFT_WORK_ROUND else DRAFT_TROOPS).filter(func(k): return not picked.has(k))
+	var out := []
+	while out.size() < 3 and not from.is_empty():
+		out.append(from.pop_at(rng.randi() % from.size()))
+	return out
+
+
+## The Daily Siege's score: a hundred a wave held, and for a win 500 more, the castle's
+## share and quickness; less for troops lost for good.
+static func score(waves_held: int, won: bool, castle_share: float, seconds: float, lost: int) -> int:
+	var s := waves_held * 100 - lost * 25
+	if won:
+		s += 500 + roundi(castle_share * 300.0) + maxi(0, 900 - int(seconds)) / 3
+	return maxi(0, s)
+
+
 ## Challenge `id` as a mission for the battle (Scenarios.get_scenario("ch:<id>")).
 static func mission(id: String) -> Dictionary:
-	if not CHALLENGES.has(id):
+	if not exists(id):
 		return {}
-	var c: Dictionary = (CHALLENGES[id] as Dictionary).duplicate(true)
+	var c: Dictionary = get_def(id).duplicate(true)
 	var m := {"type": "castle", "map": "", "allies": [], "lend": [], "notes": {}, "extra": {}}
 	m.merge(c, true)
 	m["challenge"] = id
@@ -107,7 +242,7 @@ static func mission(id: String) -> Dictionary:
 
 ## A challenge's rules, said plainly (for its card and the briefing).
 static func rules_text(id: String) -> String:
-	var c: Dictionary = CHALLENGES[id]
+	var c: Dictionary = get_def(id)
 	var r: Dictionary = c["rules"]
 	var out := []
 	if r.has("max_troops"):
@@ -128,6 +263,8 @@ static func rules_text(id: String) -> String:
 		out.append("Win only with all eight factions fielded")
 	if c.has("elites"):
 		out.append("Most foes are elites")
+	if c.get("boss_waves", false):
+		out.append("A boss every wave")
 	if c.has("pace"):
 		out.append("No breaks between waves")
 	out.append("Survive %d waves; the castle must stand" % c["waves"])
@@ -139,7 +276,7 @@ const GRADES := ["", "Tough", "Hard", "Brutal"]
 
 
 static func grade(id: String) -> String:
-	return GRADES[int(CHALLENGES[id]["stars"])]
+	return GRADES[int(get_def(id)["stars"])]
 
 
 ## A challenge's record from records.cfg ({} if never tried).
