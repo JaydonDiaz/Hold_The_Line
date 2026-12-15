@@ -89,6 +89,7 @@ func build() -> void:
 	main.hud.target_pressed.connect(main.groups.cycle_target_priority)
 	main.hud.orders_pressed.connect(func(): main.hud.toggle_orders(main))
 	main.hud.song_pressed.connect(main.effects.toggle_song)
+	main.hud.back_pressed.connect(main.formation_ctl._cancel)
 	main.hud.climb_pressed.connect(main.hiring.climb_down)
 	main.hud.speed_pressed.connect(main.modes.cycle_speed)
 	main.hud.auto_pressed.connect(main.castle_ctl.toggle_auto)

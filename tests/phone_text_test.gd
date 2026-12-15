@@ -19,6 +19,10 @@ extends SceneTree
 ##    bars showing, an iPhone SE) gets the phone layout, its battle drawn at least 1260
 ##    tall (the field wider on a short screen); on its side, or a desktop, it doesn't.
 ##    The fit checks (F) run on those wider, shorter shapes too.
+## B  On a touchscreen a selected troop (or group) has a Back button: in a wave a tap on
+##    the ground sends the troop there, so there was no way back to the hire tabs. It sits
+##    in the bottom row, on the screen, over nothing else (with a Bard's Song and a tower
+##    crew's Climb too), and lets the troop go. With a mouse there's none.
 ## D  With a mouse nothing changes: the keys and clicks are still there.
 ## G  The fonts are drawn with smoothed edges, no hinting and no ligatures. Unsmoothed, a
 ##    pixel font draws true only at sizes on its own pixel grid, and a phone scales the game
@@ -55,6 +59,9 @@ func _run() -> void:
 	# the shortest that counts as upright (1.3: 969).
 	for size in [[640, 1152], [640, 1200], [640, 1260], [640, 1385], [640, 1500], [752, 1260], [864, 1260], [969, 1260]]:
 		await _fit(size[0], size[1])
+	for size in [[640, 1385], [640, 1152], [969, 1260]]:
+		await _back(size[0], size[1])
+	await _back_desktop_touch()
 	await _desktop()
 	if main != null:
 		main.free()
@@ -319,10 +326,70 @@ func _glyphs() -> void:
 			"G  no ligatures (Pixelify's \"fi\" drew a capital A)")
 
 
+func _back(w: int, h: int) -> void:
+	await _fresh(true, h, w)
+	var hud = main.hud
+	for kind_at in [["swordsman", Vector2(200, 420)], ["bard", Vector2(320, 420)]]:
+		main.placing_type = kind_at[0]
+		main.hiring.hire_at(kind_at[1])
+	main.placing_type = ""
+	main.waves.start_wave()
+	await _frames(5)
+	var tag := "%dx%d" % [w, h]
+	for who in main.battlefield.get_warriors():
+		main.selected = who
+		await _frames(2)
+		var b: Button = hud.back_btn
+		check(b.is_visible_in_tree(), "B  %s, in a wave: a selected %s has Back" % [tag, who.kind])
+		var r: Rect2 = b.get_global_rect()
+		var screen := Rect2(Vector2.ZERO, Vector2(hud.ui_w, hud.ui_h))   # (the HUD's own units: it's drawn ui_scale times larger)
+		var over := []
+		for o in [hud.target_btn, hud.sell_btn, hud.song_btn, hud.climb_btn]:
+			if o.is_visible_in_tree() and r.grow(-0.5).intersects(o.get_global_rect().grow(-0.5)):
+				over.append(o.text.get_slice("\n", 0))
+		check(screen.encloses(r) and over.is_empty() and _spills(b).is_empty(),
+				"B  %s: its Back is on the screen, its word inside it, over nothing %s" % [tag, over])
+		b.pressed.emit()
+		await _frames(2)
+		check(main.selected == null and hud.tab_buttons["troops"].is_visible_in_tree() and not b.is_visible_in_tree(),
+				"B  %s: Back lets the %s go, the hire tabs back" % [tag, who.kind])
+	main.groups._set_group(main.battlefield.get_warriors())
+	await _frames(2)
+	check(hud.back_btn.is_visible_in_tree(), "B  %s: a group selected has Back too" % tag)
+	hud.back_btn.pressed.emit()
+	await _frames(2)
+	check(main.group.is_empty() and main.selected == null, "B  %s: Back lets the group go" % tag)
+
+
+## A touchscreen too short for the phone layout (the desktop one, with taps): Back too.
+func _back_desktop_touch() -> void:
+	await _fresh(false)
+	var hud = main.hud
+	hud.touch = true
+	main.placing_type = "swordsman"
+	main.hiring.hire_at(Vector2(200, 420))
+	main.placing_type = ""
+	main.selected = main.battlefield.get_warriors()[0]
+	await _frames(2)
+	var r: Rect2 = hud.back_btn.get_global_rect()
+	check(hud.back_btn.is_visible_in_tree() and r.position.x >= 0.0 and not r.grow(-0.5).intersects(hud.target_btn.get_global_rect()) \
+			and not r.grow(-0.5).intersects(hud.info_label.get_global_rect().grow(-0.5)),
+			"B  a touchscreen in the desktop layout: Back beside Orders, clear of the troop's text")
+	hud.touch = false
+	main.selected = null
+
+
 func _desktop() -> void:
 	await _fresh(false)
 	var hud = main.hud
 	check(not hud.touch, "D  with a mouse, not a touchscreen")
+	main.placing_type = "swordsman"
+	main.hiring.hire_at(Vector2(200, 420))
+	main.placing_type = ""
+	main.selected = main.battlefield.get_warriors()[0]
+	await _frames(2)
+	check(not hud.back_btn.visible, "D  with a mouse a selected troop has no Back (Esc, a click away)")
+	main.selected = null
 	await _frames(2)
 	check(hud.tab_buttons["troops"].text.contains("[Z]") or hud.tab_buttons["troops"].text.contains("["), "D  the tabs still show their keys (%s)" % hud.tab_buttons["troops"].text)
 	main.placing_type = "swordsman"

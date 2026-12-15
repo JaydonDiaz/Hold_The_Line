@@ -8,6 +8,7 @@ signal sell_pressed
 signal target_pressed
 signal orders_pressed
 signal song_pressed
+signal back_pressed
 signal climb_pressed
 signal speed_pressed
 signal auto_pressed
@@ -92,6 +93,7 @@ var sell_dim: ColorRect = null   # the "Sell all?" question, while it's up
 var target_btn: Button
 var song_btn: Button   # a Bard's switch for the eight-Bard song (only while all eight instruments are out)
 var climb_btn: Button  # a Tower's crew: come down out of it
+var back_btn: Button   # a touchscreen's way back from a troop to the hire tabs (in a wave a tap on the ground sends it there)
 var message_label: Label
 var message_tween: Tween
 var foe_card: Panel = null   # a new kind of foe on the field (see show_foe), and the ones waiting their turn
@@ -265,6 +267,11 @@ func _ready() -> void:
 	_font_size(climb_btn, "font_size", 12)
 	climb_btn.tooltip_text = "Come down out of the tower, to its foot [L]"
 	climb_btn.visible = false
+	back_btn = _button(panel, Vector2(142, 212), Vector2(84, 48), "Back")
+	_font_size(back_btn, "font_size", 14)
+	back_btn.tooltip_text = "Let it go: back to hiring"
+	back_btn.visible = false
+	back_btn.pressed.connect(func(): back_pressed.emit())
 	climb_btn.pressed.connect(func(): climb_pressed.emit())
 
 	message_label = _label(self, Vector2(0, 20), Vector2(WIDTH, 40), Color.WHITE, 28)
@@ -1087,6 +1094,11 @@ func _refresh(main) -> void:
 	_refresh_orders(main, w)
 	song_btn.visible = w != null and w.kind == "bard" and main.effects.all_bards_present()
 	climb_btn.visible = w != null and ((w.garrison != null and is_instance_valid(w.garrison)) or w.broken)
+	# On a touchscreen, a way back to the hire tabs: in a wave a tap on the ground sends the
+	# troop there (there's no right-click), so tapping away didn't let it go, and a troop on
+	# the move is hard to tap again.
+	back_btn.visible = touch and (w != null or in_group or grave != null)
+	_place_left_buttons()
 	if climb_btn.visible:
 		climb_btn.text = _keys(("Rebuild\n%dg [L]" % w.rebuild_cost()) if w.broken else "Climb\ndown [L]")
 		climb_btn.tooltip_text = "Have an Engineer rebuild it, upgrades and all [L]" if w.broken else "Come down out of the tower, to its foot [L]"
@@ -1164,7 +1176,7 @@ func _refresh(main) -> void:
 					else "Hire warriors to stop enemies getting past your camp at the bottom. Click a warrior to select it.")
 		return
 	info_label.position = Vector2(14, 162)
-	info_label.size = Vector2(ui_w - (332 if song_btn.visible else 244) - (92 if climb_btn.visible else 0), 100)
+	info_label.size = Vector2(ui_w - (332 if song_btn.visible else 244) - (92 if climb_btn.visible else 0) - (92 if back_btn.visible else 0), 100)
 	if compact:
 		info_label.position = Vector2(14, 296)
 		info_label.size = Vector2(ui_w - 28, _panel_h() - 296 - 66)
@@ -1186,6 +1198,27 @@ func _refresh(main) -> void:
 	song_btn.text = _keys("Song [G]\n%s" % ("On" if main.song_on else "Off"))
 	for p in path_cards.size():
 		_refresh_card(path_cards[p], w, p, main.gold)
+
+
+## Back, Climb and Song (whichever show) in the bottom row, left of Orders (or Sell): on a
+## phone spread across the room there, otherwise 84 wide each, leftward from Orders.
+func _place_left_buttons() -> void:
+	var shown := [back_btn, climb_btn, song_btn].filter(func(b): return b.visible)
+	if shown.is_empty() or not (compact or back_btn.visible):
+		return   # (a desktop's Climb and Song keep their own places: see _layout_bar)
+	var right: Button = target_btn if target_btn.visible else sell_btn
+	var edge := right.position.x - 8.0
+	var y := right.position.y
+	if compact:
+		var w := minf(110.0, (edge - 12.0 - 6.0 * (shown.size() - 1)) / shown.size())
+		for i in shown.size():
+			shown[i].position = Vector2(12.0 + i * (w + 6.0), y)
+			shown[i].size = Vector2(w, right.size.y)
+	else:
+		for i in shown.size():
+			var b: Button = shown[shown.size() - 1 - i]
+			b.size = Vector2(84, right.size.y)
+			b.position = Vector2(edge - 84.0 - i * 90.0, y)
 
 
 ## The group's make-up: a button per kind of troop in it, with a count.
