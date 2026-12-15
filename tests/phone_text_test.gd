@@ -19,6 +19,10 @@ extends SceneTree
 ##    tall (the field wider on a short screen); on its side, or a desktop, it doesn't.
 ##    The fit checks (F) run on those wider, shorter shapes too.
 ## D  With a mouse nothing changes: the keys and clicks are still there.
+## G  The fonts are drawn with smoothed edges, no hinting and no ligatures. Unsmoothed, a
+##    pixel font draws true only at sizes on its own pixel grid, and a phone scales the game
+##    by an odd amount: letters lost or doubled a row ("Closest · Free" read "Glosast ·
+##    Fraa", "+30%" "+80%"). (The "fi" ligature drew a capital A.)
 
 var main
 var fails := 0
@@ -43,6 +47,7 @@ func _run() -> void:
 	await _words(true)
 	await _words(false)
 	_shapes()
+	_glyphs()
 	# Tall phones (640 wide), and short ones held upright, drawn PHONE_H tall with the field
 	# wider: an iPhone in Safari (393x659: 752 wide), an iPhone SE in Safari (375x548: 864),
 	# the shortest that counts as upright (1.3: 969).
@@ -276,6 +281,18 @@ func _shapes() -> void:
 		check(Setup.upright_phone(c[1], c[2]) == c[3], "S  %s: %s" % [c[0], "held upright" if c[3] else "not a phone held upright"])
 	check(Setup.base_size(true) == Vector2i(640, 1260) and Setup.base_size(false) == Vector2i(640, 1040),
 			"S  the battle is drawn at least 640x1260 on a phone held upright, 640x1040 elsewhere")
+
+
+func _glyphs() -> void:
+	var F = load("res://scripts/ui/forge.gd")
+	F.fonts()
+	var ts := TextServerManager.get_primary_interface()
+	for pair in [[F.font, "Pixelify Sans (everything)"], [F.font_num, "Jersey 10 (numbers)"], [F.font_label, "Silkscreen (captions)"]]:
+		var f: FontFile = pair[0]
+		check(f.antialiasing == TextServer.FONT_ANTIALIASING_GRAY and f.hinting == TextServer.HINTING_NONE,
+				"G  %s: smoothed edges, no hinting (true letters at a phone's odd scale)" % pair[1])
+	check(int(F.font.opentype_feature_overrides.get(ts.name_to_tag("liga"), 1)) == 0,
+			"G  no ligatures (Pixelify's \"fi\" drew a capital A)")
 
 
 func _desktop() -> void:

@@ -37,7 +37,12 @@ static var font_num: FontFile = null   # Jersey 10: big numbers (gold, castle, w
 static var font_label: FontFile = null  # Silkscreen: tiny captions in capitals
 
 
-## Loads the fonts (crisp: no smoothing, no hinting, whole pixels).
+## Loads the fonts (no hinting, whole pixels). Their edges are smoothed (grey): with no
+## smoothing a pixel font draws true only at sizes that land on its own pixel grid, and the
+## game's small text (and any phone, whose screen scales the game by an odd amount) falls
+## between them: letters lost or doubled a row ("Closest · Free" read "Glosast · Fraa",
+## "C" a "G", "3" an "8"). Smoothed, every size keeps the letters' shapes; where a size does
+## land on the grid the pixels are whole and it looks as crisp as before.
 static func fonts() -> void:
 	if font != null:
 		return
@@ -45,7 +50,7 @@ static func fonts() -> void:
 	font_num = load("res://fonts/Jersey10-Regular.ttf")
 	font_label = load("res://fonts/Silkscreen-Regular.ttf")
 	for f in [font, font_num, font_label]:
-		f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		f.hinting = TextServer.HINTING_NONE
 		f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	# No ligatures: Pixelify Sans's "fi" ligature draws as a capital A at these sizes
