@@ -925,6 +925,11 @@ func _fit_button(b: Button, smallest := 9, width := -1.0) -> void:
 func _fit_label(l: Label, smallest := 9) -> void:
 	if l == null or l.text == "" or not l.is_visible_in_tree():
 		return
+	# The box is the size it was given: a wrapping label otherwise grows to its text's height
+	# at the size the HUD sets each frame (before this shrinks it again), this measured that
+	# taller box, and on a phone a troop's info flickered every frame between two sizes, its
+	# last line ("Orders: ...") there and gone.
+	l.clip_text = true
 	var asked: int = l.get_theme_font_size("font_size")
 	if asked != int(l.get_meta("fit_size", -1)):
 		l.set_meta("fit_base", asked)   # (the size the HUD set it to, not one this shrank it to)

@@ -11,7 +11,8 @@ extends SceneTree
 ##    Orders). In the phone layout and in the desktop one (a phone in a browser whose
 ##    bars leave it too short for the phone layout).
 ## F  On phones of every height that get the phone layout (640x1152 to 640x1500), the
-##    cards sit above the panel, on the screen, the panel's text is never cut off, and no
+##    cards sit above the panel, on the screen, the panel's text is never cut off (a
+##    selected unit's, frame after frame, at one size: it flickered), and no
 ##    button's text runs past its edges or makes it grow over its neighbour (hires,
 ##    abilities, repairs, tabs).
 ## S  A phone held upright (1.3 times as tall as wide or more: an iPhone in Safari, its
@@ -22,7 +23,8 @@ extends SceneTree
 ## G  The fonts are drawn with smoothed edges, no hinting and no ligatures. Unsmoothed, a
 ##    pixel font draws true only at sizes on its own pixel grid, and a phone scales the game
 ##    by an odd amount: letters lost or doubled a row ("Closest · Free" read "Glosast ·
-##    Fraa", "+30%" "+80%"). (The "fi" ligature drew a capital A.)
+##    Fraa", "+30%" "+80%"). (The "fi" ligature drew a capital A.) The digits 0-9 are
+##    Silkscreen's: Pixelify's "5" is an "S", and small its "3" an "8" ("25g" read "28g").
 
 var main
 var fails := 0
@@ -241,12 +243,21 @@ func _fit(w: int, h: int) -> void:
 	main.hiring.hire_at(Vector2(320, 400))
 	main.placing_type = ""
 	main.selected = main.battlefield.get_warriors()[0]
+	main.mouse_stand_in = main.selected.position   # (a finger on it: its card up too)
 	await _frames(3)
-	if il.get_visible_line_count() < il.get_line_count():
-		cut.append("a unit selected")
+	# Frame after frame, not just once: it flickered every other frame between two sizes,
+	# its last line there and gone.
+	var sizes := {}
+	for i in 8:
+		if il.get_visible_line_count() < il.get_line_count():
+			cut.append("a unit selected (frame %d)" % i)
+		sizes[il.get_theme_font_size("font_size")] = true
+		await _frames(1)
 	var small: int = il.get_theme_font_size("font_size")
+	main.mouse_stand_in = Vector2.INF
 	main.selected = null
 	check(cut.is_empty(), "F  %dx%d: the panel's text is never cut off %s" % [w, h, cut])
+	check(sizes.size() == 1, "F  %dx%d: a selected unit's text holds one size frame to frame %s" % [w, h, sizes.keys()])
 	var spill := []
 	for tab in ["troops", "emplacements", "abilities", "repair"]:
 		hud.show_tab(tab)
@@ -291,6 +302,19 @@ func _glyphs() -> void:
 		var f: FontFile = pair[0]
 		check(f.antialiasing == TextServer.FONT_ANTIALIASING_GRAY and f.hinting == TextServer.HINTING_NONE,
 				"G  %s: smoothed edges, no hinting (true letters at a phone's odd scale)" % pair[1])
+	var rids: Array = F.font.get_rids()
+	check(rids.size() == 2 and not ts.font_has_char(rids[0], 0x35) and ts.font_has_char(rids[0], 0x41) \
+			and ts.font_has_char(rids[1], 0x35) and not ts.font_has_char(rids[1], 0x41),
+			"G  0-9 drawn from Silkscreen, every letter from Pixelify (its 5 an S, small its 3 an 8)")
+	var digits: Font = F.font.fallbacks[0] if F.font.fallbacks.size() > 0 else null
+	check(digits != null and digits.get_string_size("120", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x < F.font_label.get_string_size("120", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x,
+			"G  the digits set closer than Silkscreen's own (one of its pixels between them, not two)")
+	var pixelify: FontFile = load("res://fonts/PixelifySans.ttf")
+	var tall := []
+	for sz in [9, 10, 11, 12, 14, 16]:
+		if F.font.get_height(sz) != pixelify.get_height(sz):
+			tall.append("%d: %d not %d" % [sz, F.font.get_height(sz), pixelify.get_height(sz)])
+	check(tall.is_empty(), "G  a line with digits in it is as tall as Pixelify's own (Silkscreen's taller line made a phone's info spill) %s" % [tall])
 	check(int(F.font.opentype_feature_overrides.get(ts.name_to_tag("liga"), 1)) == 0,
 			"G  no ligatures (Pixelify's \"fi\" drew a capital A)")
 

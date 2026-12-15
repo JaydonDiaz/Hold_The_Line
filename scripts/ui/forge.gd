@@ -30,6 +30,8 @@ const OAK_LINE := Color(0.13, 0.09, 0.06)
 const OAK_HI := Color(0.32, 0.23, 0.15)
 const EMBER := Color(0.46, 0.27, 0.1)         # the primary button's fill
 
+const FontPatch := preload("res://scripts/ui/font_patch.gd")
+
 static var _theme: Theme = null
 static var _boxes := {}
 static var font: FontFile = null       # Pixelify Sans: everything
@@ -46,10 +48,10 @@ static var font_label: FontFile = null  # Silkscreen: tiny captions in capitals
 static func fonts() -> void:
 	if font != null:
 		return
-	font = load("res://fonts/PixelifySans.ttf")
+	font = _pixelify_with_clear_digits()
 	font_num = load("res://fonts/Jersey10-Regular.ttf")
 	font_label = load("res://fonts/Silkscreen-Regular.ttf")
-	for f in [font, font_num, font_label]:
+	for f in [font, font_num, font_label] + font.fallbacks:
 		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		f.hinting = TextServer.HINTING_NONE
 		f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
@@ -57,6 +59,31 @@ static func fonts() -> void:
 	# ("first" read "Arst", "Focus fire" "Focus Are").
 	var ts := TextServerManager.get_primary_interface()
 	font.opentype_feature_overrides = {ts.name_to_tag("liga"): 0, ts.name_to_tag("clig"): 0}
+
+
+## Pixelify Sans for every letter, Silkscreen's digits for 0-9: Pixelify's "5" is drawn
+## like an "S" and, small, its "3" closes into an "8" ("25g" read "28g", "+30%" "+80%" on a
+## phone). Pixelify's map loses 0-9 (so the line's height and letters are its own) and a
+## copy of Silkscreen that has only 0-9 draws them, as its fallback (see font_patch.gd).
+static func _pixelify_with_clear_digits() -> FontFile:
+	var pixelify: FontFile = load("res://fonts/PixelifySans.ttf")
+	var silk: FontFile = load("res://fonts/Silkscreen-Regular.ttf")
+	var is_digit := func(c: int) -> bool: return c >= 0x30 and c <= 0x39
+	var letters := FontPatch.filtered(pixelify.data, func(c: int) -> bool: return not is_digit.call(c))
+	# (Silkscreen spaces its digits two of its pixels apart; one, like Pixelify's letters.)
+	var digits := FontPatch.filtered(silk.data, is_digit, 125)
+	var line := FontPatch.line_of(pixelify.data)
+	if letters.is_empty() or digits.is_empty() or line.is_empty():
+		return pixelify   # (a font this can't read: Pixelify's own digits)
+	# (And Pixelify's line, not Silkscreen's taller one: a line with a digit in it would be
+	# taller than one without.)
+	digits = FontPatch.with_line(digits, line[0], line[1])
+	var f := FontFile.new()
+	f.data = letters
+	var d := FontFile.new()
+	d.data = digits
+	f.fallbacks = [d]
+	return f
 
 
 ## Sets the look on the whole game. It goes into Godot's own default theme (every control
