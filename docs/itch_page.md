@@ -50,18 +50,30 @@ over the peoples of the continent, hold their ground beside them, and march on D
 - **Campaign.** Unite eight peoples, each with its own troops, story and kinds of battle:
   escorts, sieges, rescues, holdouts and more.
 - **Classic.** Hold the castle with every unit for as many waves as you can.
-- **Battle Modes.** The campaign's battle types, to play on their own.
+- **Expedition.** One army down a long road of battles, merchants, shrines and ruins,
+  gathering relics as it goes. Lose your soldiers and they're gone.
+- **Battle Modes.** Thirteen kinds of battle to play on their own: sieges, evacuations,
+  convoys, last stands, encirclements and more.
+- **Challenges.** Ten trials of command with their own rules and medals, plus Boss Rush, a
+  Daily Siege that's the same for everyone each day, and Draft (build your army one pick
+  at a time).
 - **Freeplay.** Unlimited gold: spawn any wave or enemy and try out builds.
 - **Tutorial.** Learn the basics step by step.
 
 Hire swordsmen, archers, mages, healers, bards, assassins and more. Build towers, cannons,
-walls and mines. Upgrade each unit along four paths, give orders, form ranks, and use the
-castle's own powers when the line starts to bend.
+walls, mines, beacons and runic gateways. Upgrade each unit along four paths, give orders,
+form ranks, and use the castle's own powers when the line starts to bend. Soldiers who
+survive earn ranks, names and deeds, and the best become legends. Every people has its own
+arrangement of the music, which rises with the battle.
+
+A Codex in the game (Settings → Codex) explains every unit, foe and rule from the game's
+own numbers.
 
 ## Controls
 
 Mouse or touch: pick a unit from the bar at the bottom, then tap the field to place it.
-Tap a unit to upgrade it or give it orders.
+Tap a unit to upgrade it or give it orders. On a phone, hold it upright. The help text
+follows what you're using (taps on a touchscreen, keys with a keyboard).
 
 | Key | Does |
 |---|---|
@@ -82,6 +94,12 @@ Tap a unit to upgrade it or give it orders.
 ## Platforms
 
 Browser (desktop and phone), Windows and macOS.
+
+In the browser your progress is saved in the browser itself: clearing the site's data (or
+private browsing) loses it. The downloads keep it on your computer.
+
+This is an early version (0.6): the game is complete to the end of the campaign, and balance
+is still being tuned. Comments and bug reports are welcome below.
 
 The downloads aren't code-signed. On Windows, choose *More info → Run anyway* if
 SmartScreen warns. On a Mac, right-click the app and choose *Open* the first time.

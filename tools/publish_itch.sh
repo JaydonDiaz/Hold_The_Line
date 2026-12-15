@@ -26,7 +26,7 @@ if [ "$1" = "--export" ]; then
 	(cd build/windows && rm -f HoldTheLine-windows.zip && zip -q HoldTheLine-windows.zip HoldTheLine.exe)
 	(cd build/web && rm -f ../HoldTheLine-web.zip && zip -q -r ../HoldTheLine-web.zip .)
 fi
-VERSION="0.5-$(git rev-parse --short HEAD)"
+VERSION="$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)-$(git rev-parse --short HEAD)"   # (the version in project.godot, and the commit)
 "$BUTLER" push build/web "$TARGET:web" --userversion "$VERSION"
 "$BUTLER" push build/windows/HoldTheLine-windows.zip "$TARGET:windows" --userversion "$VERSION"
 "$BUTLER" push build/macos/HoldTheLine.zip "$TARGET:mac" --userversion "$VERSION"
