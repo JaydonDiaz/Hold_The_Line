@@ -145,7 +145,7 @@ func tick(delta: float) -> void:
 		return
 	for q in queue:
 		q[0] -= delta
-	while not queue.is_empty() and queue[0][0] <= 0.0:
+	while not queue.is_empty() and queue[0][0] <= 0.0 and not main.battlefield.crowded():
 		var q: Array = queue.pop_front()
 		main.waves._spawn_enemy(q[1], q[2], q[3], q[4], q[5] if q.size() > 5 else [])
 		if hold_still:

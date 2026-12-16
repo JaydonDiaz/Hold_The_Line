@@ -424,11 +424,15 @@ func _spawn_enemy(kind: String, level: int, at = null, band_id := -1, elite := [
 
 ## An enemy called in mid-fight (by the Ogre King).
 func spawn_minion(kind: String, level: int, at: Vector2) -> void:
+	if main.battlefield.crowded(Data.MAX_MINIONS):
+		return
 	_spawn_enemy(kind, level, at.clamp(Vector2(20, -20), Vector2(main.FIELD_W - 20, Main.CASTLE_Y - 40)))
 
 
 ## The Ogre King's war horn: a fresh wave marches in from the top of the field.
 func reinforce(kinds: Array, level: int) -> void:
+	if main.battlefield.crowded():
+		return   # (the rest of the horde is still waiting for room)
 	main.effects.sfx("horn", 0.75)
 	main.spawn_queue.append_array(kinds.map(func(k): return [k, level]))
 	main.hud.show_message("The war horn sounds! More enemies are coming!")

@@ -57,7 +57,7 @@ func tick(delta: float) -> void:
 		main.waves._bands_step(delta)
 		if not main.spawn_queue.is_empty():
 			main.spawn_timer -= delta
-			if main.spawn_timer <= 0.0:
+			if main.spawn_timer <= 0.0 and not main.battlefield.crowded():
 				var next: Array = main.spawn_queue.pop_front()
 				main.waves._spawn_enemy(next[0], next[1], null, int(next[2]) if next.size() > 2 else -1, next[3] if next.size() > 3 else [])
 				main.spawn_timer = main.spawn_interval

@@ -102,7 +102,8 @@ var _music := {}       # "calm" / "battle" -> AudioStreamWAV, once composed
 var _music_players: Array[AudioStreamPlayer] = []
 var _layers := []      # Bard instruments playing along with the music right now
 var _stop := false     # the scene is going: the composer thread stops after its current piece
-var _picked := 0       # how many cached pieces this player has taken up so far
+var _picked := 0       # how many pieces had been made (_made) when this player last took them up
+static var _made := 0  # pieces made so far, ever (counted, as _cache also loses some: _forget_old)
 static var _cache := {}             # piece -> AudioStreamWAV: "fx:<effect>", a track, "<track>:<instrument>", "ensemble"
 const STAGE_TRACKS := ["calm", "mountain", "battle"]   # the music Bards play along with (and every battle_*)
 # Each map's own battle music: a style for the battle composer. "bpm", "chords" (root MIDI
@@ -376,7 +377,7 @@ func _ready() -> void:
 	# the main thread (once per run of the game: later scenes reuse the pieces); effects
 	# are ready first, and play() skips any that aren't yet.
 	_pick_up()
-	if _picked < _piece_count():
+	if not _all_made():
 		_start_composer()
 
 
@@ -417,6 +418,7 @@ func _make_effects_here() -> void:
 		var made: AudioStreamWAV = _render_effect(SOUNDS[sound_name])
 		_cache_lock.lock()
 		_cache["fx:" + sound_name] = made
+		_made += 1
 		_cache_lock.unlock()
 	_main_thread_effects = false   # (all made)
 
@@ -476,10 +478,41 @@ static func battle_for(m: Dictionary) -> String:
 	return "battle_" + m["battle"] if BATTLES.has(m.get("battle", "")) else "battle"
 
 
+## Maps' own pieces kept at once: this map's peaceful and battle music, and one more (the
+## next stretch's, or the last map's). Each is 15-25 MB with its parts, so a session that
+## visits many maps would otherwise grow until a phone's browser closes the page.
+const KEEP_MAPS := 3
+static var _recent: Array = []   # the on-demand tracks asked for last, newest first
+
+
+## Drops the maps' pieces no longer wanted (made again if their map comes round again).
+func _forget_old() -> void:
+	var keep := _recent + [_playing_track, _wanted_track]
+	_cache_lock.lock()
+	for piece in _cache.keys():
+		var track: String = piece.get_slice(":", 0)
+		if on_demand(track) and not track in keep:
+			_cache.erase(piece)
+	_wanted_first = _wanted_first.filter(func(p):
+		var track: String = p.get_slice(":", 0)
+		return not on_demand(track) or track in keep)
+	_cache_lock.unlock()
+	for track in _music.keys():
+		if on_demand(track) and not track in keep:
+			for m in _music_players:
+				if not m.playing and m.stream == _music[track]:
+					m.stream = null   # (a player that's done with it would hold on to it)
+			_music.erase(track)
+
+
 ## Gets `track` (a map's battle music) composed next, with its Bard parts, if it isn't yet.
 func prepare(track: String) -> void:
 	if not on_demand(track):
 		return
+	_recent.erase(track)
+	_recent.push_front(track)
+	_recent.resize(mini(_recent.size(), KEEP_MAPS))
+	_forget_old()
 	_cache_lock.lock()
 	var missing := not _cache.has(track)
 	var fac := LineMusic.faction_of(track)
@@ -666,6 +699,14 @@ static func _pieces() -> Array:
 	return out
 
 
+## Whether every piece made at startup is there (maps' own pieces don't count).
+static func _all_made() -> bool:
+	_cache_lock.lock()
+	var all := _pieces().all(func(p): return _cache.has(p))
+	_cache_lock.unlock()
+	return all
+
+
 static func _piece_count() -> int:
 	return _pieces().size()
 
@@ -744,18 +785,19 @@ func _compose_all() -> void:
 			made = _compose_part(piece.get_slice(":", 0), piece.get_slice(":", 1))
 		_cache_lock.lock()
 		_cache[piece] = made
+		_made += 1
 		_cache_lock.unlock()
 
 
 ## Takes up the pieces cached so far: effects as they come, each track plain at first
 ## and swapped for its full version (in place, without a skip) once all its parts are in.
 func _pick_up() -> void:
+	if _made == _picked and _picked > 0:
+		return   # (nothing new)
 	_cache_lock.lock()
+	_picked = _made
 	var cache := _cache.duplicate()
 	_cache_lock.unlock()
-	if cache.size() == _picked:
-		return   # (nothing new)
-	_picked = cache.size()
 	var effects := {}
 	for sound_name in SOUNDS:
 		if not _streams.has(sound_name) and cache.has("fx:" + sound_name):

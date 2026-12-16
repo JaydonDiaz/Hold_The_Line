@@ -36,6 +36,10 @@ const LATE_GOLD_STEP := 0.01      # past FINAL_WAVE, bounties and wave bonuses p
 const LATE_GOLD_MIN := 0.6        # ...down to this share (mines and interest always pay in full)
 const LATE_COUNT_STEP := 1        # past FINAL_WAVE, a wave has this many more enemies than the last (2 before it)...
 const MAX_WAVE_SIZE := 80         # ...up to this many (beyond it, they only get tougher)
+## The most foes on the field at once: past it the rest of the wave waits its turn (and so
+## does the next, under a forced pace), so waves piling up can't bring a phone to its knees.
+const MAX_FOES := 120
+const MAX_MINIONS := 20   # foes' own summons may go this far past it, then no more come
 
 
 ## A price at a difficulty: base x mult, rounded to the nearest `step` gold (Hard

@@ -43,6 +43,15 @@ func get_enemies() -> Array:
 	return _enemies
 
 
+## Whether the field's as full of foes as it may be (Data.MAX_FOES, and `extra` past it):
+## those still to come wait.
+func crowded(extra := 0) -> bool:
+	var most := Data.MAX_FOES + extra
+	# (Counted roughly first: an ordinary battle never gets as far as the shared list, which
+	# would otherwise be built before this frame's arrivals.)
+	return main.enemy_layer.get_child_count() >= most and get_enemies().size() >= most
+
+
 ## Living enemies whose centres may be within r of p (some a little further): only the
 ## grid cells around p, so crowds of enemies don't each check every other enemy.
 ## The grid is built once a frame from where enemies were then.

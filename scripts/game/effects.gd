@@ -17,12 +17,21 @@ func _init(m: Main) -> void:
 
 # --- Effects -------------------------------------------------------------
 
+## The most effects drawn at once, whatever the player's settings: past it, new flashes,
+## bursts, bolts and floating words are left out (a projectile never is: it does the damage).
+const MAX_FX := 220
+
+
+func _full() -> bool:
+	return main.fx_layer.get_child_count() >= MAX_FX
+
+
 func add_projectile(p: Node2D) -> void:
 	main.fx_layer.add_child(p)
 
 
 func spawn_text(pos: Vector2, text: String, color: Color) -> void:
-	if not Clutter.show_text(text):
+	if _full() or not Clutter.show_text(text):
 		return
 	var f := Fx.new()
 	f.mode = "text"
@@ -34,7 +43,7 @@ func spawn_text(pos: Vector2, text: String, color: Color) -> void:
 
 ## Motes of light rising round a troop that's just been upgraded, in its path's colour.
 func spawn_sparkle(pos: Vector2, color: Color) -> void:
-	if not Clutter.show_burst(18.0, main.fx_layer.get_child_count()):
+	if _full() or not Clutter.show_burst(18.0, main.fx_layer.get_child_count()):
 		return
 	var f := Fx.new()
 	f.mode = "sparkle"
@@ -62,6 +71,8 @@ func spawn_corpse(e) -> void:
 
 
 func spawn_bolt(path: PackedVector2Array, color: Color) -> void:
+	if path.size() < 2 or _full():
+		return   # (lightning that found only one foe has no line to draw)
 	# Jag each segment so it reads as lightning.
 	var pts := PackedVector2Array([path[0]])
 	for i in path.size() - 1:
@@ -80,6 +91,8 @@ func spawn_bolt(path: PackedVector2Array, color: Color) -> void:
 
 
 func spawn_flame(from: Vector2, to: Vector2) -> void:
+	if _full():
+		return
 	var f := Fx.new()
 	f.mode = "flame"
 	f.points = PackedVector2Array([from, to])
@@ -88,7 +101,7 @@ func spawn_flame(from: Vector2, to: Vector2) -> void:
 
 
 func spawn_flash(pos: Vector2, radius: float) -> void:
-	if not Clutter.show_burst(radius, main.fx_layer.get_child_count()):
+	if _full() or not Clutter.show_burst(radius, main.fx_layer.get_child_count()):
 		return
 	var f := Fx.new()
 	f.mode = "flash"
@@ -99,6 +112,8 @@ func spawn_flash(pos: Vector2, radius: float) -> void:
 
 
 func spawn_beam(from: Vector2, to: Vector2, color: Color, width := 30.0) -> void:
+	if _full():
+		return
 	var f := Fx.new()
 	f.mode = "beam"
 	f.points = PackedVector2Array([from, to])
@@ -109,6 +124,8 @@ func spawn_beam(from: Vector2, to: Vector2, color: Color, width := 30.0) -> void
 
 
 func spawn_tornado(pos: Vector2, radius: float) -> void:
+	if _full():
+		return
 	var f := Fx.new()
 	f.mode = "tornado"
 	f.radius = radius
@@ -118,7 +135,7 @@ func spawn_tornado(pos: Vector2, radius: float) -> void:
 
 
 func spawn_note(pos: Vector2, color: Color) -> void:
-	if not Clutter.show_burst(18.0, main.fx_layer.get_child_count()):
+	if _full() or not Clutter.show_burst(18.0, main.fx_layer.get_child_count()):
 		return
 	var f := Fx.new()
 	f.mode = "note"
@@ -130,6 +147,8 @@ func spawn_note(pos: Vector2, color: Color) -> void:
 
 ## Fire Rain landing on a spot.
 func spawn_area(mode: String, pos: Vector2, radius: float) -> void:
+	if _full():
+		return
 	var f := Fx.new()
 	f.mode = mode
 	f.radius = radius
@@ -178,7 +197,7 @@ func sfx(sound_name: String, pitch := 1.0) -> void:
 
 
 func spawn_burst(pos: Vector2, radius: float, color: Color) -> void:
-	if not Clutter.show_burst(radius, main.fx_layer.get_child_count()):
+	if _full() or not Clutter.show_burst(radius, main.fx_layer.get_child_count()):
 		return
 	var f := Fx.new()
 	f.mode = "burst"
