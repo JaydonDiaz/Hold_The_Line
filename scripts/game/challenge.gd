@@ -8,6 +8,7 @@ extends RefCounted
 
 const CH = preload("res://scripts/mission/challenges.gd")
 const Data = preload("res://scripts/data/data.gd")
+const Share = preload("res://scripts/ui/share.gd")
 
 var main
 var id := ""
@@ -143,6 +144,13 @@ func medal(won: bool) -> int:
 
 
 var last_score := 0      # the Daily Siege's score, once it's over
+
+
+## The Daily Siege's result to copy and share ("" for a challenge that isn't scored).
+func share_text(won: bool) -> String:
+	if not def.get("scored", false):
+		return ""
+	return Share.text(def, main.wave if won else main.waves.waves_survived(), won, last_score, medal(won))
 
 
 ## Keeps the battle in records.cfg; returns the end screen's record line.

@@ -54,9 +54,9 @@ func _finish(won: bool) -> void:
 	if paused:
 		set_paused(false)
 	main.music.finish(won)   # (the music fades; the region's victory or defeat cadence)
+	run_survived = main.wave if won else main.waves.waves_survived()   # (counted while the wave being fought is still on)
 	main.game_over = true
 	main.victory = won
-	run_survived = main.wave if won else main.waves.waves_survived()   # (counted while the wave being fought is still on)
 	main.wave_active = false
 	Engine.time_scale = 1.0
 	main.formation_ctl._cancel()
@@ -129,7 +129,8 @@ func _finish_battle_mode(won: bool) -> void:
 	else:
 		_keep_survival_record(survived)
 		record = "New best!" if survived > best else "Best: %d waves" % best
-	main.hud.show_battle_end(won, main.mission["name"], _summary(won), record, "battle:%s:%s" % [main.battle_id, main.difficulty], survived)
+	main.hud.show_battle_end(won, main.mission["name"], _summary(won), record, "battle:%s:%s" % [main.battle_id, main.difficulty], survived, "Play again",
+			main.challenge.share_text(won) if main.challenge != null else "")
 	main.hud.army.add_report_button(main, won)
 
 

@@ -9,6 +9,9 @@ extends SceneTree
 ## D  The Daily Siege: the same siege for the same date, another for another date; a rule,
 ##    foes and two bosses from the date; scored (a hundred a wave held, more for a win), the
 ##    best score kept for the day.
+## S  The Daily Siege's result to share: its day, rule, waves, score and link; the end
+##    screen's button copies it, and no other battle's has one. The wave that broke the
+##    line isn't counted as held.
 ## R  Draft: five rounds of three offers, none offered twice, a work in round four; the
 ##    battle allows only what was drafted; a draft id that isn't one is nothing.
 ## M  The menu: Boss Rush, the Daily Siege and Draft on the Challenges' second page; Draft
@@ -168,3 +171,43 @@ func _play() -> void:
 	var rec: Dictionary = CH.record(cfg, CH.daily_id())
 	check(l1.begins_with("Score ") and int(rec.get("best_score", -1)) == main.challenge.last_score and l2.contains("today's best"), "M  the Daily Siege: \"%s\", then \"%s\"" % [l1, l2])
 	check(main.challenge.summary(false).contains("Score"), "M  ...its end screen gives the score")
+	await _share()
+
+
+# --- S ---
+
+func _share() -> void:
+	var def: Dictionary = main.challenge.def
+	var Share = load("res://scripts/ui/share.gd")
+	var lost: String = Share.text(def, 4, false, 375, 0)
+	check(lost.contains(def["daily"]) and lost.contains(def["rule"]) and lost.contains("4 of 12") and lost.contains("Score 375") and lost.contains("itch.io"), "S  a lost siege's lines: day, rule, waves, score, link")
+	check(lost.count("🟩") == 4 and lost.count("🟥") == 1 and lost.count("⬛") == 7, "S  ...a square a wave: 4 held, 1 lost, 7 not reached")
+	var won: String = Share.text(def, 12, true, 2100, 3)
+	check(won.count("🟩") == 12 and not won.contains("🟥") and won.contains("Gold"), "S  a won one: all twelve, and its medal")
+	var mine: String = main.challenge.share_text(false)
+	check(mine.contains("Score %d" % main.challenge.last_score), "S  the battle's own score is the one shared")
+	var buttons := func() -> Array: return main.hud.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Copy result"))
+	main.hud.show_battle_end(false, "Daily Siege", "", "", "battle:x:normal", 6, "Play again", mine)
+	await _frames(2)
+	var found: Array = buttons.call()
+	check(found.size() == 1, "S  its end screen has the button")
+	var windowed := DisplayServer.get_name() != "headless"
+	var before := DisplayServer.clipboard_get() if windowed else ""
+	found[0].pressed.emit()
+	await _frames(1)
+	check(found[0].text.begins_with("Copied"), "S  ...pressed, it says it's copied")
+	if windowed:
+		DisplayServer.clipboard_set(before)   # (the player's own clipboard, as it was)
+	main.hud.get_children().filter(func(c): return c is ColorRect).map(func(c): c.queue_free())
+	main.wave = 5
+	main.wave_active = true
+	main.modes._finish(false)
+	await _frames(2)
+	check(main.waves.waves_survived() == 4 and main.challenge.share_text(false).contains("4 of 12") and main.challenge.summary(false).contains("4 of 12"), "S  broken in wave 5: four held, in the score, the summary and the share")
+	main.hud.get_children().filter(func(c): return c is ColorRect).map(func(c): c.queue_free())
+	await _frames(2)
+	main.challenge.def = CH.get_def("boss_rush")
+	check(main.challenge.share_text(true) == "", "S  Boss Rush, unscored, has nothing to share")
+	main.hud.show_battle_end(true, "Boss Rush", "", "", "battle:x:normal", 10, "Play again", "")
+	await _frames(2)
+	check(buttons.call().is_empty(), "S  ...and no button")

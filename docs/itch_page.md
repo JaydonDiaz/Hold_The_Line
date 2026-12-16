@@ -29,6 +29,8 @@ Draft text and settings for the itch.io page. Edit freely before posting.
 - **Cover image:** `docs/itch/cover@2x.png` (1260 × 1000, sharp on high-DPI screens) or
   `docs/itch/cover.png` (630 × 500). Drawn by `tools/cover_gen.gd` from the game's sprites:
   `godot --path . -s tools/cover_gen.gd -- <out.png> [2]`.
+- **Clips and posts:** `docs/press/` (GIFs for this page, vertical and square videos, and
+  `posts.md`: text for posts, the devlog and creators). `tools/make_clips.sh` makes the clips.
 - **Screenshots:** `docs/itch/shot_*.png` (0 and 6 are late-game battles, cropped above the
   hire bar).
 

@@ -686,6 +686,8 @@ func survival() -> bool:
 ## Waves survived so far this run (a forced pace sends the next before the last is beaten:
 ## one counts once the next has come, or once it's been cleared).
 func waves_survived() -> int:
+	if main.game_over:
+		return main.modes.run_survived   # (as it stood at the end: the wave that broke the line isn't one)
 	return main.wave if not main.wave_active else main.wave - 1
 
 

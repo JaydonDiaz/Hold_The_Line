@@ -163,7 +163,7 @@ static func _daily(id: String) -> Dictionary:
 	rng.seed = hash("daily:%d" % day)
 	var rule: Array = DAILY_RULES[rng.randi() % DAILY_RULES.size()]
 	var d := "%s-%s-%s" % [id.substr(6, 4), id.substr(10, 2), id.substr(12, 2)]
-	var out := {"name": "Daily Siege", "stars": 2, "difficulty": "normal", "look": "drummer", "daily": d,
+	var out := {"name": "Daily Siege", "stars": 2, "difficulty": "normal", "look": "drummer", "daily": d, "rule": rule[0],
 		"desc": "The siege of %s: %s. The same for everyone today; how far you get and how well is your score." % [d, rule[0].to_lower()],
 		"rules": (rule[1] as Dictionary).duplicate(true), "waves": 12, "level": 2, "gold": 520 if not (rule[1] as Dictionary).has("gold") else 640,
 		"count": [6, 2], "pool": _foes(rng), "extra": {}, "scored": true}

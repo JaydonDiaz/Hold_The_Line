@@ -6,6 +6,9 @@ extends SceneTree
 ## Scans every script's code (not its ## comments) for characters beyond plain ASCII
 ## and checks each against the default font. Exits 1 if anything failed.
 
+## The squares in a copied result (share.gd): pasted into other apps, never drawn here.
+const PASTED := "🟩🟥⬛"
+
 var fails := 0
 var checks := 0
 
@@ -27,7 +30,7 @@ func _initialize() -> void:
 			var code: String = lines[i].get_slice("##", 0)
 			for k in code.length():
 				var c := code.unicode_at(k)
-				if c <= 127 or c == 0xFEFF:
+				if c <= 127 or c == 0xFEFF or (path.get_file() == "share.gd" and PASTED.contains(String.chr(c))):
 					continue
 				seen[c] = true
 				if font is FontFile and not (font as FontFile).has_char(c) and not missing.has(c):

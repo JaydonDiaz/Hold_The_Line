@@ -2298,6 +2298,7 @@ const CHALLENGE_PAGE := 6    # challenges on Challenge mode's first page
 const MEDAL_COLORS := [Color(0.85, 0.85, 0.9), Color(0.85, 0.6, 0.35), Color(0.85, 0.88, 0.95), Color(1.0, 0.85, 0.3)]
 const Challenges = preload("res://scripts/mission/challenges.gd")
 const Controls = preload("res://scripts/game/controls.gd")
+const Share = preload("res://scripts/ui/share.gd")
 const Expedition = preload("res://scripts/expedition/expedition.gd")
 const ExpData = preload("res://scripts/expedition/expedition_data.gd")
 
@@ -3041,7 +3042,7 @@ func show_end(won: bool, survived: int, previous: int, endless: bool, why := "")
 
 
 ## The end of a Battle Modes scenario: how it went, the best result, and Play again.
-func show_battle_end(won: bool, name: String, summary: String, record: String, again_key: String, survived := -1, again_label := "Play again") -> void:
+func show_battle_end(won: bool, name: String, summary: String, record: String, again_key: String, survived := -1, again_label := "Play again", share := "") -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.7)
 	dim.size = Vector2(WIDTH, HEIGHT)
@@ -3066,6 +3067,13 @@ func show_battle_end(won: bool, name: String, summary: String, record: String, a
 	again.pressed.connect(func(): battle_again.emit(again_key))
 	var menu := _button(dim, Vector2(330, 470), Vector2(200, 56), "Main menu")
 	menu.pressed.connect(func(): restart_pressed.emit())
+	# The Daily Siege: its result, to paste to friends (everyone has the same siege today).
+	if share != "":
+		var b := _button(dim, Vector2(110, 540), Vector2(420, 46), "Copy result to share")
+		b.pressed.connect(func():
+			Share.copy(share, func(ok: bool):
+				if is_instance_valid(b):
+					b.text = "Copied! Paste it anywhere" if ok else "Copy it from the box"))
 	_board_behind(dim)
 
 
