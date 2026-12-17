@@ -186,3 +186,16 @@ func summary(won: bool) -> String:
 	if won:
 		return "The keep held, with %d of %d rings of the walls still standing." % [layers.size() - lost_rings, layers.size()]
 	return "The keep fell after %d of %d rings were breached." % [lost_rings, layers.size()]
+
+
+func save_state(troops: Array) -> Dictionary:
+	var d := super(troops)
+	d["down"] = layers.map(func(l): return l["down"])
+	return d
+
+
+func load_state(d: Dictionary, troops: Array) -> void:
+	super(d, troops)
+	var down: Array = d.get("down", [])
+	for i in mini(down.size(), layers.size()):
+		layers[i]["down"] = down[i]

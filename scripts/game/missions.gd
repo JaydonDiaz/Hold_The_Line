@@ -93,6 +93,11 @@ func _on_mode_chosen(key: String) -> void:
 		# A new Expedition: "expedition:new:<company>:<difficulty>".
 		Expedition.start(key.get_slice(":", 3), key.get_slice(":", 2))
 		open_expedition()
+	elif key.begins_with("resume:"):
+		# A battle kept to come back to (saves.gd).
+		if not main.saves.resume(key.substr(7)):
+			main.hud.show_mode_select()
+			main.hud.show_message("That battle couldn't be opened")
 	elif key.begins_with("battle:"):
 		# A Battle Modes scenario: "battle:<scenario>:<difficulty>".
 		# (The difficulty is the last part: a campaign battle's id has a colon of its own,

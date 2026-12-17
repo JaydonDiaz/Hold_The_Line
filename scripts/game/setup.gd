@@ -99,6 +99,7 @@ func build() -> void:
 	main.hud.contract_pressed.connect(func(): main.contracts.sign())
 	main.hud.merc_pressed.connect(func(): main.contracts.hire())
 	main.hud.menu_confirmed.connect(func():
+		main.saves.save()   # (to come back to: the title screen's Continue)
 		if main.waves.survival() and main.started and not main.game_over:
 			main.modes._keep_survival_record(main.waves.waves_survived())   # a run left early still counts
 		main.missions.back_to_map() if main.campaign else main.modes._restart())

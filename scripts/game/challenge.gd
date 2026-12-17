@@ -146,10 +146,10 @@ func medal(won: bool) -> int:
 var last_score := 0      # the Daily Siege's score, once it's over
 
 
-## The Daily Siege's result to copy and share ("" for a challenge that isn't scored).
+## The result to share: the Daily Siege's with its score, any other's with its medal.
 func share_text(won: bool) -> String:
 	if not def.get("scored", false):
-		return ""
+		return Share.challenge_text(def, main.wave if won else main.waves.waves_survived(), won, time, medal(won))
 	return Share.text(def, main.wave if won else main.waves.waves_survived(), won, last_score, medal(won))
 
 

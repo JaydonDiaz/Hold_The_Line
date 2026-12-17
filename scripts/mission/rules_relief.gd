@@ -183,3 +183,14 @@ func summary(won: bool) -> String:
 	if not relieved:
 		return "%s fell before the relief force reached it." % town.label
 	return "%s fell after it was relieved." % town.label
+
+
+func save_state(troops: Array) -> Dictionary:
+	var d := super(troops)
+	d["defenders"] = defenders.filter(func(w): return is_instance_valid(w) and troops.has(w)).map(func(w): return troops.find(w))
+	return d
+
+
+func load_state(d: Dictionary, troops: Array) -> void:
+	super(d, troops)
+	defenders = (d.get("defenders", []) as Array).filter(func(i): return i < troops.size() and troops[i] != null).map(func(i): return troops[i])

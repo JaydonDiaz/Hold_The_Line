@@ -282,6 +282,44 @@ const Warrior_ = preload("res://scripts/troops/warrior.gd")
 const NONE: Array = []   # (asked every frame by every troop: no new array each time)
 
 
+# --- A battle kept to come back to (scripts/game/saves.gd) ------------------------------------
+# What the rules count, and how each objective stands. Enough as it is for rules whose state
+# is plain numbers and words and whose objectives start() always puts out in the same order;
+# the others add their own. load_state() may be called twice: before the troops and foes are
+# back (`troops` empty), and after.
+const Saves_ = preload("res://scripts/game/saves.gd")
+
+
+func save_state(_troops: Array) -> Dictionary:
+	return {"vars": Saves_.pack(self), "objectives": objectives().map(_objective_record)}
+
+
+func load_state(d: Dictionary, _troops: Array) -> void:
+	Saves_.unpack(self, d.get("vars", {}))
+	var objs := objectives()
+	var recs: Array = d.get("objectives", [])
+	for i in mini(objs.size(), recs.size()):
+		_put_objective(objs[i], recs[i])
+	main.paths.invalidate()
+
+
+func _objective_record(o) -> Dictionary:
+	var k: float = main.FIELD_W / 640.0
+	return {"hp": o.hp, "max_hp": o.max_hp, "dead": o.dead, "progress": o.progress, "charge": o.charge, "contested": o.contested, "arrived": o.arrived,
+			"at": Vector2(o.position.x / k, o.position.y), "leg": o.leg, "speed": o.speed, "variant": o.variant, "look": o.look,
+			"route": Array(o.route).map(func(p): return Vector2(p.x / k, p.y))}
+
+
+func _put_objective(o, d: Dictionary) -> void:
+	var k: float = main.FIELD_W / 640.0
+	for v in ["hp", "max_hp", "dead", "progress", "charge", "contested", "arrived", "leg", "speed"]:
+		o.set(v, d[v])
+	if o.is_mover():
+		o.position = Vector2(d["at"].x * k, d["at"].y)
+		o.route = PackedVector2Array((d["route"] as Array).map(func(p): return Vector2(p.x * k, p.y)))
+	o.queue_redraw()
+
+
 # --- Operations carried over fields (the assault, the castle) --------------------------------
 
 ## What a unit is, to put it back later: its kind, training, health, post and orders.

@@ -314,3 +314,14 @@ func summary(won: bool) -> String:
 	if endless():
 		return "The %s was lost on stretch %d, in %s." % [wagon.label.to_lower(), zone_i + 1, zone()["name"]]
 	return ("The %s arrived with %d%% of its health." % [wagon.label.to_lower(), score()]) if won else "The %s was destroyed %d%% of the way along." % [wagon.label.to_lower(), roundi(along() * 100.0)]
+
+
+## (The road's length is the whole of this stretch's, from where the wagon came in.)
+func load_state(d: Dictionary, troops: Array) -> void:
+	super(d, troops)
+	var from: Vector2 = _entry_route(zone()["route"])[0]
+	var at := Vector2(from.x * main.FIELD_W / 640.0, from.y)
+	road_len = 0.0
+	for p in wagon.route:
+		road_len += at.distance_to(p)
+		at = p

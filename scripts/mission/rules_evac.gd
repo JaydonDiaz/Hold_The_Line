@@ -92,20 +92,32 @@ func _send_group() -> void:
 		var off := Vector2(randf_range(-16.0, 16.0), -i * 14.0 + randf_range(-4.0, 4.0))
 		var line := route.map(func(p): return p + Vector2(off.x, 0))
 		line[line.size() - 1] = route[route.size() - 1] + Vector2(off.x * 0.5, 0)
-		var v := Objective.new()
-		v.setup(main, {"id": "villager%d" % people.size(), "kind": "civilian", "name": "Villager", "at": line[0] + Vector2(0, off.y),
-				"route": line.slice(1), "speed": spd * randf_range(0.9, 1.1), "hp": _evac().get("hp", 60.0),
-				"variant": randi() % 24, "look": Objective.VILLAGERS[(people.size() + i * 3) % Objective.VILLAGERS.size()]})
-		main.waves.add_objective(v)
-		v.destroyed.connect(_on_lost)
-		v.reached.connect(_on_saved)
-		people.append(v)
+		_villager(line[0] + Vector2(0, off.y), line.slice(1), spd * randf_range(0.9, 1.1), randi() % 24,
+				Objective.VILLAGERS[(people.size() + i * 3) % Objective.VILLAGERS.size()])
 	sent += 1
 	if endless():
 		main.hud.show_message("More villagers are on the road" if sent > 1 else "Villagers are on the road")
 	else:
 		main.hud.show_message("Villagers are on the road (%d of %d)" % [sent, groups()])
 
+
+
+func _villager(at: Vector2, route: Array, speed: float, variant: int, look: String) -> void:
+	var v := Objective.new()
+	v.setup(main, {"id": "villager%d" % people.size(), "kind": "civilian", "name": "Villager", "at": at, "route": route, "speed": speed,
+			"hp": _evac().get("hp", 60.0), "variant": variant, "look": look})
+	main.waves.add_objective(v)
+	v.destroyed.connect(_on_lost)
+	v.reached.connect(_on_saved)
+	people.append(v)
+
+
+## (A battle taken up again: everyone who was on the road, back on it.)
+func load_state(d: Dictionary, troops: Array) -> void:
+	if people.is_empty():
+		for r in d.get("objectives", []):
+			_villager(r["at"], r["route"], r["speed"], r["variant"], r["look"])
+	super(d, troops)
 
 
 func _on_saved(v) -> void:

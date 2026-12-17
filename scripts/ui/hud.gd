@@ -114,6 +114,8 @@ const VILLAINS := ["ogre", "marshal", "unbound"]   # speakers whose lines play a
 var mode_title: Label
 var mode_sub: Label
 var mode_cards := []            # the title screen's cards now showing
+var mode_banners := []          # ...and the wide buttons over the main menu's (Continue, the Daily Siege)
+var daily_back := "challenges2" # where Back goes from the Daily Siege's page: where it was opened from
 var hire_meta := {}         # kind -> [label, hotkey number, rows] to rebuild hire button text
 var price_mult := 1.0
 var price_step := 1         # prices are rounded to this many gold (5 on Hard)
@@ -1898,6 +1900,10 @@ func _show_cards(set_name: String) -> void:
 		away.tween_property(c, "modulate:a", 0.0, 0.15)
 		away.tween_callback(c.queue_free)
 	mode_cards = []
+	for b in mode_banners:
+		if is_instance_valid(b):
+			b.queue_free()
+	mode_banners = []
 	picking = false
 	mode_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if set_name.begins_with("chd:") else TextServer.AUTOWRAP_OFF   # (a challenge's rules run long)
 	var modes := []
@@ -1917,6 +1923,15 @@ func _show_cards(set_name: String) -> void:
 				["tutorial", "Tutorial", "Learn the basics\nstep by step\nThe castle\ncan't fall", Color(0.75, 1.0, 0.55), "bard", "tutorial"],
 				["settings", "Settings", "Volume, effects\nand the Codex", Color(0.82, 0.84, 0.9), "engineer", "settings"],
 				["wardrobe", "Wardrobe", "Dress each troop\nin its own outfits\nor another\ncostume", Color(0.95, 0.62, 0.85), "martial", "settings"]]
+			narrow = true
+			spots = _narrow_spots(modes.size())
+			_top_banners(modes.size())
+		"saves":
+			# The battles kept to come back to (saves.gd), the latest first.
+			mode_sub.text = "Continue: choose a battle"
+			for h in Saves.list():
+				modes.append(_battle_card(h, "goto:save:" + h["id"]))
+			modes.append(back)
 			narrow = true
 			spots = _narrow_spots(modes.size())
 		"classic":
@@ -1973,6 +1988,7 @@ func _show_cards(set_name: String) -> void:
 			spots = _row_spots(2)
 		"challenges", "challenges2":
 			# Challenge mode: the ten challenges over two pages, each with its medal.
+			daily_back = "challenges2"
 			var page2 := set_name == "challenges2"
 			mode_sub.text = "Challenges: choose your trial" + (" (2/2)" if page2 else " (1/2)")
 			var cfg := ConfigFile.new()
@@ -1999,6 +2015,24 @@ func _show_cards(set_name: String) -> void:
 					["goto:battle", "Back", "Back to the\nBattle Modes", Color(0.8, 0.8, 0.8), "goblin", ""])
 			narrow = true
 			spots = _narrow_spots(modes.size())
+	if set_name.begins_with("save:"):
+		# A battle kept: carry on with it, or let it go.
+		var h := _saved_battle(set_name.substr(5))
+		if h.is_empty():
+			_show_cards("top")
+			return
+		mode_sub.text = "%s, %s" % [h["name"], h["grade"]]
+		modes.append(_battle_card(h, "resume:" + h["id"]))
+		modes[0][1] = "Continue"
+		modes.append(["goto:savedel:" + h["id"], "Delete", "Give up this\nbattle for good", Color(1.0, 0.5, 0.45), "ogre_king", ""])
+		modes.append(["goto:saves", "Back", "Back to the\nbattles", Color(0.8, 0.8, 0.8), "goblin", ""])
+		spots = _row_spots(3)
+	elif set_name.begins_with("savedel:"):
+		var id := set_name.substr(8)
+		mode_sub.text = "Delete this battle? This can't be undone."
+		modes.append(["savedelete:" + id, "Delete", "Give it up\nfor good", Color(1.0, 0.5, 0.45), "ogre_king", ""])
+		modes.append(["goto:save:" + id, "Keep It", "Back to the\nbattle", Color(0.8, 0.8, 0.8), "swordsman", "normal"])
+		spots = _row_spots(2)
 	if set_name.begins_with("slot:"):
 		# A save: carry on with it, start it over, or delete it.
 		var n := int(set_name.substr(5))
@@ -2058,7 +2092,10 @@ func _show_cards(set_name: String) -> void:
 		var page := "challenges" if Challenges.CHALLENGES.has(id) and Challenges.CHALLENGES.keys().find(id) < CHALLENGE_PAGE else "challenges2"
 		if id.begins_with("draft-"):
 			modes.append(["goto:draft:new", "Redraft", "Draft a new\narmy", Color(0.9, 0.75, 1.0), "bard", "challenge"])
-		modes.append(["goto:" + page, "Back", "Back to the\nchallenges", Color(0.8, 0.8, 0.8), "goblin", ""])
+		if c.has("daily") and daily_back == "top":
+			modes.append(back)   # (opened from the main menu)
+		else:
+			modes.append(["goto:" + page, "Back", "Back to the\nchallenges", Color(0.8, 0.8, 0.8), "goblin", ""])
 		spots = _row_spots(modes.size())
 	elif set_name.begins_with("draft:"):
 		# Draft: round by round, one of three; when the army's whole, on to the battle's page.
@@ -2121,6 +2158,13 @@ func _show_cards(set_name: String) -> void:
 			card.pressed.connect(func():
 				if not picking:
 					show_battlefields(key.substr(8)))
+		elif key.begins_with("savedelete:"):
+			card.pressed.connect(func():
+				if not picking:
+					Saves.remove(key.substr(11))
+					title_scene.set_look("")
+					_show_cards("top" if Saves.list().is_empty() else "saves")
+					show_message("Battle deleted"))
 		elif key.begins_with("delete:"):
 			card.pressed.connect(func():
 				if not picking:
@@ -2146,6 +2190,61 @@ func _show_cards(set_name: String) -> void:
 		else:
 			card.pressed.connect(func():
 				_pick_mode(key, card, cards, mode_title, mode_sub))
+
+
+## Over the main menu's cards: Continue, when there's a battle to come back to, and today's
+## Daily Siege, side by side (or the one, right across).
+func _top_banners(cards: int) -> void:
+	var rows := ceili(cards / (3.0 if compact else 4.0))
+	var h := 62.0 if compact else 60.0
+	var wide := (ui_w if compact else WIDTH) - 24.0
+	var y := ui_h - rows * 192.0 - 14.0 - h - 10.0 if compact else 834.0 - (rows - 1) * 198.0 - h - 10.0
+	var rows_of := []
+	var kept: Array = Saves.list()
+	if not kept.is_empty():
+		var last: Dictionary = kept[0]
+		rows_of.append(["Continue", "%s, wave %d" % [last["name"], maxi(1, int(last["wave"]))] if kept.size() == 1 else "%d battles to come back to" % kept.size(),
+				Color(0.6, 1.0, 0.6), "save:" + last["id"] if kept.size() == 1 else "saves"])
+	var id := Challenges.daily_id()
+	var cfg := ConfigFile.new()
+	cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
+	var day: Dictionary = Challenges.record(cfg, id)
+	rows_of.append(["Daily Siege", "Today: %s%s" % [Challenges.get_def(id)["rule"], ", best %d" % int(day["best_score"]) if day.has("best_score") else ""],
+			Color(1.0, 0.75, 0.5), "chd:" + id])
+	var w: float = (wide - 8.0 * (rows_of.size() - 1)) / rows_of.size()
+	for i in rows_of.size():
+		var row: Array = rows_of[i]
+		var b := _button(mode_screen, Vector2(12.0 + i * (w + 8.0), y), Vector2(w, h), "")
+		for line in [[row[0], 5.0, 24, row[2]], [row[1], h - 21.0, 13, Color(0.88, 0.88, 0.88)]]:
+			var l := _label(b, Vector2(6, line[1]), Vector2(w - 12.0, 20), line[3], line[2])
+			l.text = line[0]
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var size: int = line[2]
+			while size > 9 and l.get_theme_font("font").get_string_size(line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > w - 14.0:
+				size -= 1
+			_font_size(l, "font_size", size)
+		b.modulate.a = 0.0
+		create_tween().tween_property(b, "modulate:a", 1.0, 0.35).set_delay(0.35)
+		b.pressed.connect(func():
+			if not picking:
+				title_scene.set_look("")
+				daily_back = "top"
+				_show_cards(row[3]))
+		mode_banners.append(b)
+
+
+## A kept battle's card: what it is, how far it's got and when it was last played.
+func _battle_card(h: Dictionary, key: String) -> Array:
+	return [key, h["name"], "%s\n%s\n%d troops\n%s" % [h["grade"], "Wave %d" % int(h["wave"]) if int(h["wave"]) > 0 else "Setting up", int(h["troops"]), _when(int(h["at"]))],
+			Color(0.6, 1.0, 0.6), "archer" if not str(h["key"]).begins_with("battle:") else "swordsman", "normal"]
+
+
+func _saved_battle(id: String) -> Dictionary:
+	for h in Saves.list():
+		if h["id"] == id:
+			return h
+	return {}
 
 
 ## A save slot's card on the campaign menu: what's in it and when it was last played,
@@ -2299,6 +2398,7 @@ const MEDAL_COLORS := [Color(0.85, 0.85, 0.9), Color(0.85, 0.6, 0.35), Color(0.8
 const Challenges = preload("res://scripts/mission/challenges.gd")
 const Controls = preload("res://scripts/game/controls.gd")
 const Share = preload("res://scripts/ui/share.gd")
+const Saves = preload("res://scripts/game/saves.gd")
 const Expedition = preload("res://scripts/expedition/expedition.gd")
 const ExpData = preload("res://scripts/expedition/expedition_data.gd")
 
@@ -2364,6 +2464,9 @@ func _pick_mode(key: String, card: Button, cards: Array, title: Label, sub: Labe
 			var away := create_tween().set_parallel()
 			away.tween_property(c, "scale", Vector2(0.6, 0.6), 0.3).set_ease(Tween.EASE_IN)
 			away.tween_property(c, "modulate:a", 0.0, 0.3)
+	for b in mode_banners:
+		b.disabled = true
+		create_tween().tween_property(b, "modulate:a", 0.0, 0.3)
 	var pulse := create_tween()
 	pulse.tween_property(card, "scale", Vector2(1.25, 1.25), 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	pulse.parallel().tween_property(card, "modulate", Color(1.8, 1.8, 1.8), 0.15)
@@ -2628,11 +2731,14 @@ func show_menu_confirm() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sub := _label(dim, Vector2(0, 404), Vector2(WIDTH, 26), Color(0.8, 0.8, 0.8), 16)
 	var m = get_parent()
+	var kept: bool = m.saves.save()
 	sub.text = "This game's progress will be lost."
-	if m.waves.survival() and m.started and not m.game_over and m.waves.waves_survived() > 0:
+	if kept:
+		sub.text = "It's saved here: pick it up again with Continue on the main menu."
+	elif m.waves.survival() and m.started and not m.game_over and m.waves.waves_survived() > 0:
 		sub.text = "The %d wave%s survived so far still count toward your best." % [m.waves.waves_survived(), "" if m.waves.waves_survived() == 1 else "s"]
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var leave := _button(dim, Vector2(150, 460), Vector2(160, 50), "Leave game")
+	var leave := _button(dim, Vector2(150, 460), Vector2(160, 50), "Save and leave" if kept else "Leave game")
 	leave.pressed.connect(func():
 		get_tree().paused = false
 		menu_confirmed.emit())
@@ -3014,7 +3120,7 @@ func show_credits() -> void:
 
 
 ## survived = waves cleared this game; previous = this mode's record before it.
-func show_end(won: bool, survived: int, previous: int, endless: bool, why := "") -> void:
+func show_end(won: bool, survived: int, previous: int, endless: bool, why := "", share := "") -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.7)
 	dim.size = Vector2(WIDTH, HEIGHT)
@@ -3038,7 +3144,20 @@ func show_end(won: bool, survived: int, previous: int, endless: bool, why := "")
 	rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var btn := _button(dim, Vector2(220, 480), Vector2(200, 56), "Play again")
 	btn.pressed.connect(func(): restart_pressed.emit())
+	_share_button(dim, Rect2(110, 546, 420, 46), share)
 	_board_behind(dim)
+
+
+## The battle's result to send to friends (share.gd): a phone's own way of sharing where it
+## has one, else copied, to paste anywhere.
+func _share_button(dim: Control, r: Rect2, share: String) -> void:
+	if share == "":
+		return
+	var b := _button(dim, r.position, r.size, "Share result" if touch else "Copy result to share")
+	b.pressed.connect(func():
+		Share.send(share, touch, func(how: String):
+			if is_instance_valid(b):
+				b.text = {"copied": "Copied! Paste it anywhere", "shared": "Shared!", "box": "Copy it from the box"}.get(how, b.text)))
 
 
 ## The end of a Battle Modes scenario: how it went, the best result, and Play again.
@@ -3067,13 +3186,7 @@ func show_battle_end(won: bool, name: String, summary: String, record: String, a
 	again.pressed.connect(func(): battle_again.emit(again_key))
 	var menu := _button(dim, Vector2(330, 470), Vector2(200, 56), "Main menu")
 	menu.pressed.connect(func(): restart_pressed.emit())
-	# The Daily Siege: its result, to paste to friends (everyone has the same siege today).
-	if share != "":
-		var b := _button(dim, Vector2(110, 540), Vector2(420, 46), "Copy result to share")
-		b.pressed.connect(func():
-			Share.copy(share, func(ok: bool):
-				if is_instance_valid(b):
-					b.text = "Copied! Paste it anywhere" if ok else "Copy it from the box"))
+	_share_button(dim, Rect2(110, 540, 420, 46), share)
 	_board_behind(dim)
 
 

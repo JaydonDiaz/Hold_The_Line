@@ -21,6 +21,7 @@ extends Node2D
 ##   presets        upgrade presets: saved builds put on other troops
 ##   custom         Freeplay's sandbox: custom waves and test controls
 ##   achieve        achievements (only for show), kept between games
+##   saves          battles kept as they stand, to come back to (the title screen's Continue)
 ##   interactions   crosspath synergies and inter-unit reactions (data/synergy_data.gd)
 ##   beacons, detection   Beacon Towers' light and watch; hidden foes and finding them
 ##   gateways       Runic Gateways: links, crossings, wards and displacement
@@ -107,6 +108,7 @@ var achieve: AchieveCtl = AchieveCtl.new(self)
 const Controls = preload("res://scripts/game/controls.gd")
 var music = preload("res://scripts/game/music_director.gd").new(self)   # Phase 7: the dynamic battle music (state layers, stings, cadences)
 var guide = preload("res://scripts/game/guide.gd").new(self)   # Phase 7: the field guide (a mechanic explained the first time it comes up)
+var saves = preload("res://scripts/game/saves.gd").new(self)   # battles kept to come back to
 var relics = preload("res://scripts/game/relics.gd").new(self)   # Phase 6: relics carried into an Expedition battle (none elsewhere)
 
 
@@ -260,6 +262,8 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		missions._bank_unfinished()
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		saves.put_away()   # (closed, or put away: a phone may never bring it back)
 
 
 func _input(event: InputEvent) -> void:

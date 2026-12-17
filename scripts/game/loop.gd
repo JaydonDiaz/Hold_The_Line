@@ -54,6 +54,7 @@ func tick(delta: float) -> void:
 				main.challenge.process(delta)
 			main.relics.process(delta)
 			main.waves._check_rout(delta)
+			main.saves.tick(delta)
 		main.waves._bands_step(delta)
 		if not main.spawn_queue.is_empty():
 			main.spawn_timer -= delta

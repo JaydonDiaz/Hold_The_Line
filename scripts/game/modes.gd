@@ -3,6 +3,9 @@ extends RefCounted
 ## Part of the game controller: `main` is main.gd, which holds the battle's state.
 
 const Main = preload("res://scripts/main.gd")
+const Data = preload("res://scripts/data/data.gd")
+const Maps = preload("res://scripts/campaign/maps.gd")
+const Share = preload("res://scripts/ui/share.gd")
 
 var main: Main
 
@@ -87,7 +90,9 @@ func _finish(won: bool) -> void:
 		_finish_battle_mode(won)
 		return
 	var previous := _save_record(survived)
-	main.hud.show_end(won, survived, previous, main.endless, "Your army is gone" if main.routed else "")
+	var where: String = Maps.get_map(main.map_id).get("name", "") if main.map_id != "" else ""
+	main.hud.show_end(won, survived, previous, main.endless, "Your army is gone" if main.routed else "",
+			Share.run_text("Classic" + (", " + where if where != "" else ""), Data.DIFFICULTIES[main.difficulty]["name"], survived, survived > previous) if main.waves.survival() and survived > 0 else "")
 	main.hud.army.add_report_button(main, won)
 
 
@@ -130,7 +135,7 @@ func _finish_battle_mode(won: bool) -> void:
 		_keep_survival_record(survived)
 		record = "New best!" if survived > best else "Best: %d waves" % best
 	main.hud.show_battle_end(won, main.mission["name"], _summary(won), record, "battle:%s:%s" % [main.battle_id, main.difficulty], survived, "Play again",
-			main.challenge.share_text(won) if main.challenge != null else "")
+			main.challenge.share_text(won) if main.challenge != null else (Share.run_text(main.mission["name"], Data.DIFFICULTIES[main.difficulty]["name"], survived, survived > best) if survived > 0 else ""))
 	main.hud.army.add_report_button(main, won)
 
 
