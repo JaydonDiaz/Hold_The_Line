@@ -386,7 +386,7 @@ func _menus() -> void:
 	_wipe()
 	await fresh()
 	main.hud._show_cards("top")
-	check(banners() == ["Daily Siege"] and names().size() == 8, "M  nothing kept: the Daily Siege over the eight cards (%s)" % [banners()])
+	check(banners() == ["Daily Siege"] and names().size() == 6, "M  nothing kept: the Daily Siege over the six cards (%s)" % [banners()])
 	main.hud.mode_banners[0].pressed.emit()
 	await frames(2)
 	check(names() == ["Begin", "Back"] and main.hud.mode_sub.text.begins_with("Daily Siege") and banners().is_empty(), "M  ...opens its page")

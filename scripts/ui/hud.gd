@@ -1918,14 +1918,12 @@ func _show_cards(set_name: String) -> void:
 			modes = [["goto:campaign", "Campaign", "Unite the peoples\nof the continent\n" + save_note, Color(1.0, 0.72, 0.45), "swordsman", "campaign"],
 				["goto:classic", "Classic", "Hold the castle\nwith every unit\nfor as many waves\nas you can", Color(0.95, 0.85, 0.45), "archer", "normal"],
 				["goto:expedition", "Expedition", "One army down\na long road of\nbattles\n" + ("A road begun" if Expedition.has_run() else "and relics"), Color(1.0, 0.6, 0.45), "pikeman", "expedition"],
-				["goto:battle", "Battle Modes", "The campaign's\nkinds of battle,\nand Challenges", Color(0.85, 0.7, 1.0), "alchemist", "normal"],
-				["freeplay", "Freeplay", "Unlimited gold\nAny wave or foe\nThe castle\ncan't fall", Color(0.55, 0.8, 1.0), "mage", "freeplay"],
+				["goto:battle", "Battle Modes", "Kinds of battle,\nChallenges\nand Freeplay", Color(0.85, 0.7, 1.0), "alchemist", "normal"],
 				["tutorial", "Tutorial", "Learn the basics\nstep by step\nThe castle\ncan't fall", Color(0.75, 1.0, 0.55), "bard", "tutorial"],
-				["settings", "Settings", "Volume, effects\nand the Codex", Color(0.82, 0.84, 0.9), "engineer", "settings"],
-				["wardrobe", "Wardrobe", "Dress each troop\nin its own outfits\nor another\ncostume", Color(0.95, 0.62, 0.85), "martial", "settings"]]
+				["settings", "Settings", "Volume, effects,\nthe Codex and\nthe Wardrobe", Color(0.82, 0.84, 0.9), "engineer", "settings"]]
 			narrow = true
-			spots = _narrow_spots(modes.size())
-			_top_banners(modes.size())
+			spots = _narrow_spots(modes.size(), 3)   # (two rows of three)
+			_top_banners(modes.size())   # (the cards three to a row)
 		"saves":
 			# The battles kept to come back to (saves.gd), the latest first.
 			mode_sub.text = "Continue: choose a battle"
@@ -1947,23 +1945,27 @@ func _show_cards(set_name: String) -> void:
 				modes.append(_slot_card(n))
 			modes.append(back)
 			spots = top + [Vector2(225, 834)]
-		"battle", "battle2":
-			# Two pages of the kinds of battle (Castle Defense is Classic, on its own card on
-			# the main menu): Challenge mode first, then the rest, MORE between the pages.
-			var page2 := set_name == "battle2"
-			mode_sub.text = "Battle Modes: choose a kind of battle" + (" (2/2)" if page2 else " (1/2)")
-			if not page2:
+		"battle", "battle2", "battle3":
+			# Three pages of the kinds of battle (Castle Defense is Classic, on its own card on
+			# the main menu): Challenge mode and Freeplay first, then the rest, MORE between the pages.
+			var page := 1 if set_name == "battle" else int(set_name.substr(6))
+			mode_sub.text = "Battle Modes: choose a kind of battle (%d/%d)" % [page, BATTLE_PAGES.size()]
+			if page == 1:
 				var cfg := ConfigFile.new()
 				cfg.load(get_parent().records_path if get_parent().records_path != "" else "user://none.cfg")
 				modes.append(["goto:challenges", "Challenges", "Ten trials of\ncommand, each\nwith its own rules\nWon: %d/10" % Challenges.won_count(cfg),
 						Color(1.0, 0.85, 0.35), "assassin", "challenge"])
+				modes.append(["freeplay", "Freeplay", "Unlimited gold\nAny wave or foe\nThe castle\ncan't fall", Color(0.55, 0.8, 1.0), "swordsman", "freeplay"])
 			var kinds: Array = Scenarios.TYPES.keys().filter(func(t): return t != "castle")
-			for t in (kinds.slice(BATTLE_PAGE) if page2 else kinds.slice(0, BATTLE_PAGE)):
+			var from := 0
+			for p in page - 1:
+				from += BATTLE_PAGES[p]
+			for t in kinds.slice(from, from + BATTLE_PAGES[page - 1]):
 				var ty: Dictionary = Scenarios.TYPES[t]
 				modes.append(["goto:bm:" + t, ty["name"], ty["blurb"], ty["color"], ty["look"], t])   # its own scene behind
-			if not page2:
-				modes.append(["goto:battle2", "More", "More kinds\nof battle", Color(0.85, 0.7, 1.0), "alchemist", ""])
-			modes.append(["goto:battle", "Back", "Back to the\nfirst page", Color(0.8, 0.8, 0.8), "goblin", ""] if page2 else back)
+			if page < BATTLE_PAGES.size():
+				modes.append(["goto:battle%d" % (page + 1), "More", "More kinds\nof battle", Color(0.85, 0.7, 1.0), "alchemist", ""])
+			modes.append(back if page == 1 else ["goto:" + ("battle" if page == 2 else "battle%d" % (page - 1)), "Back", "Back to the\npage before", Color(0.8, 0.8, 0.8), "goblin", ""])
 			narrow = true
 			spots = _narrow_spots(modes.size())
 		"expedition":
@@ -2195,9 +2197,10 @@ func _show_cards(set_name: String) -> void:
 ## Over the main menu's cards: Continue, when there's a battle to come back to, and today's
 ## Daily Siege, side by side (or the one, right across).
 func _top_banners(cards: int) -> void:
-	var rows := ceili(cards / (3.0 if compact else 4.0))
+	var rows := ceili(cards / 3.0)
 	var h := 62.0 if compact else 60.0
-	var wide := (ui_w if compact else WIDTH) - 24.0
+	var wide := ui_w - 24.0 if compact else 3.0 * NARROW_W + 16.0   # (as wide as the rows of cards under it)
+	var left := 12.0 if compact else (WIDTH - wide) / 2.0
 	var y := ui_h - rows * 192.0 - 14.0 - h - 10.0 if compact else 834.0 - (rows - 1) * 198.0 - h - 10.0
 	var rows_of := []
 	var kept: Array = Saves.list()
@@ -2214,7 +2217,7 @@ func _top_banners(cards: int) -> void:
 	var w: float = (wide - 8.0 * (rows_of.size() - 1)) / rows_of.size()
 	for i in rows_of.size():
 		var row: Array = rows_of[i]
-		var b := _button(mode_screen, Vector2(12.0 + i * (w + 8.0), y), Vector2(w, h), "")
+		var b := _button(mode_screen, Vector2(left + i * (w + 8.0), y), Vector2(w, h), "")
 		for line in [[row[0], 5.0, 24, row[2]], [row[1], h - 21.0, 13, Color(0.88, 0.88, 0.88)]]:
 			var l := _label(b, Vector2(6, line[1]), Vector2(w - 12.0, 20), line[3], line[2])
 			l.text = line[0]
@@ -2294,12 +2297,23 @@ static func _short(text: String) -> String:
 	return "\n".join(lines)
 
 
-func _narrow_spots(n: int) -> Array:
+func _narrow_spots(n: int, per := 4) -> Array:
 	var out := []
-	var rows := ceili(n / 4.0)
+	var rows := ceili(n / float(per))
+	var x0 := (WIDTH - per * NARROW_W - (per - 1) * 8.0) / 2.0
 	for i in n:
-		out.append(Vector2(8 + (i % 4) * (NARROW_W + 8), 834 - (rows - 1 - i / 4) * 198))
+		out.append(Vector2(x0 + (i % per) * (NARROW_W + 8), 834 - (rows - 1 - i / per) * 198))
 	return out
+
+
+## The Battle Modes page kind of battle `t` is on ("battle", "battle2"...).
+func _battle_page_of(t: String) -> String:
+	var i: int = Scenarios.TYPES.keys().filter(func(k): return k != "castle").find(t)
+	for p in BATTLE_PAGES.size():
+		i -= BATTLE_PAGES[p]
+		if i < 0:
+			return "battle" if p == 0 else "battle%d" % (p + 1)
+	return "battle"
 
 
 ## Where n cards (up to three) sit in the top row, centred.
@@ -2367,7 +2381,7 @@ func show_battle_maps(t: String, first := "") -> void:
 		v.queue_free()
 		_show_cards(then)
 	v.start.connect(func(id: String): close.call("bmd:" + id))
-	v.back.connect(func(): close.call("battle" if Scenarios.TYPES.keys().filter(func(k): return k != "castle").find(t) < BATTLE_PAGE else "battle2"))
+	v.back.connect(func(): close.call(_battle_page_of(t)))
 	add_child(v)
 	_place_battlefields()
 
@@ -2392,7 +2406,7 @@ func _difficulty_card(diff: String, key: String) -> Array:
 
 ## Cards are 190 wide, three to a row; narrow ones (NARROW_W) go four to a row.
 const NARROW_W := 150.0
-const BATTLE_PAGE := 5       # kinds of battle on the Battle Modes' first page (after Challenges)
+const BATTLE_PAGES := [4, 6, 2]   # kinds of battle on each of the Battle Modes' pages (the first after Challenges and Freeplay)
 const CHALLENGE_PAGE := 6    # challenges on Challenge mode's first page
 const MEDAL_COLORS := [Color(0.85, 0.85, 0.9), Color(0.85, 0.6, 0.35), Color(0.85, 0.88, 0.95), Color(1.0, 0.85, 0.3)]
 const Challenges = preload("res://scripts/mission/challenges.gd")
@@ -2844,8 +2858,8 @@ func show_settings() -> void:
 	_bleed(dim)
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", Forge.box("dialog"))
-	panel.position = Vector2(90, 280)
-	panel.size = Vector2(460, 390)
+	panel.position = Vector2(90, 254)
+	panel.size = Vector2(460, 446)
 	dim.add_child(panel)
 	dim.set_meta("fit_w", 470.0)
 	_place_centered(dim)
@@ -2858,13 +2872,19 @@ func show_settings() -> void:
 	var sub2 := _label(panel, Vector2(30, 192), Vector2(400, 22), Color(0.75, 0.75, 0.72), 14)
 	sub2.text = "Display"
 	_display_rows(panel, 30.0, 222.0)
-	var close := _button(panel, Vector2(310, 330), Vector2(120, 42), "Done")
+	var sub3 := _label(panel, Vector2(30, 324), Vector2(400, 22), Color(0.75, 0.75, 0.72), 14)
+	sub3.text = "Outfits"
+	var wardrobe := _button(panel, Vector2(170, 318), Vector2(260, 36), "Wardrobe")
+	wardrobe.name = "wardrobe"
+	wardrobe.tooltip_text = "Dress each troop in its own outfits or another costume"
+	wardrobe.pressed.connect(show_wardrobe)
+	var close := _button(panel, Vector2(310, 386), Vector2(120, 42), "Done")
 	close.pressed.connect(dim.queue_free)
-	var codex := _button(panel, Vector2(170, 330), Vector2(120, 42), "Codex")
+	var codex := _button(panel, Vector2(170, 386), Vector2(120, 42), "Codex")
 	codex.name = "codex"
 	codex.tooltip_text = "How everything works, from the game's own numbers"
 	codex.pressed.connect(show_codex)
-	var credits := _button(panel, Vector2(30, 330), Vector2(120, 42), "Credits")
+	var credits := _button(panel, Vector2(30, 386), Vector2(120, 42), "Credits")
 	credits.pressed.connect(show_credits)
 	panel.scale = Vector2(0.9, 0.9)
 	panel.pivot_offset = panel.size / 2

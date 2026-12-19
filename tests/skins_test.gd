@@ -312,9 +312,14 @@ func _wardrobe() -> void:
 	main.hud._show_cards("top")
 	await _frames(2)
 	var names: Array = main.hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check("Wardrobe" in names, "W  the title menu has the Wardrobe: %s" % ", ".join(names))
-	var card = main.hud.mode_cards[names.find("Wardrobe")]
-	card.pressed.emit()
+	check("Settings" in names and not "Wardrobe" in names, "W  the title menu has Settings, the Wardrobe in it: %s" % ", ".join(names))
+	main.hud.mode_cards[names.find("Settings")].pressed.emit()
+	await _frames(2)
+	var btn = main.hud.find_child("wardrobe", true, false)
+	check(btn is Button and btn.text == "Wardrobe", "W  ...Settings has a Wardrobe button")
+	if btn == null:
+		return
+	btn.pressed.emit()
 	await _frames(2)
 	var dims: Array = main.hud.get_children().filter(func(c): return c.has_meta("wardrobe"))
 	check(dims.size() == 1, "W  ...it opens")

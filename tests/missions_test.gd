@@ -245,8 +245,8 @@ func _battle_modes() -> void:
 	await create_timer(0.8).timeout
 	hud._show_cards("battle")
 	var names: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names == ["Challenges", "Multiple Positions", "Hold the Pass", "Protect the Objective", "Evacuation", "Capture and Hold",
-			"More", "Back"], "Battle Modes, page 1: Challenges, five kinds besides Classic's castle, More and Back (%s)" % ", ".join(names))
+	check(names == ["Challenges", "Freeplay", "Multiple Positions", "Hold the Pass", "Protect the Objective", "Evacuation",
+			"More", "Back"], "Battle Modes, page 1: Challenges, Freeplay, four kinds besides Classic's castle, More and Back (%s)" % ", ".join(names))
 	# Two rows of four along the bottom: every card clear of the castle, inside the screen, and no
 	# character used twice.
 	await create_timer(1.0).timeout
@@ -269,24 +269,32 @@ func _battle_modes() -> void:
 	hud._show_cards("battle2")
 	await create_timer(1.0).timeout
 	var names2: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names2 == ["Convoy Escort", "Fighting Retreat", "Siege Defense", "Relief Force", "Counteroffensive", "Last Stand", "Encirclement", "Back"],
-			"Battle Modes, page 2: the other seven kinds and Back (%s)" % ", ".join(names2))
+	check(names2 == ["Capture and Hold", "Convoy Escort", "Fighting Retreat", "Siege Defense", "Relief Force", "Counteroffensive", "More", "Back"],
+			"Battle Modes, page 2: six more kinds, More and Back (%s)" % ", ".join(names2))
 	low = true
-	seen = {}
-	for c in hud.mode_cards:
-		low = low and c.position.y >= 630.0 and c.position.x >= 0.0 and c.position.x + c.size.x <= 640.0
-		seen[(c.get_child(1) as TextureRect).texture] = true
-		var lk: String = c.get_meta("look", "")
-		if ts.LOOKS.has(lk) and lk != "":
-			scenes[lk] = true
-	check(low and seen.size() == hud.mode_cards.size(), "...also two rows of four, each with its own character")
-	check(scenes.size() == 13 and scenes.keys().all(func(k): return main.Scenarios.TYPES.has(k) or k == "challenge"),
+	var same := true
+	for pg in ["battle2", "battle3"]:
+		if pg == "battle3":
+			hud._show_cards("battle3")
+			await create_timer(1.0).timeout
+			var names3: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
+			check(names3 == ["Last Stand", "Encirclement", "Back"], "Battle Modes, page 3: the last two and Back (%s)" % ", ".join(names3))
+		seen = {}
+		for c in hud.mode_cards:
+			low = low and c.position.y >= 630.0 and c.position.x >= 0.0 and c.position.x + c.size.x <= 640.0
+			seen[(c.get_child(1) as TextureRect).texture] = true
+			var lk: String = c.get_meta("look", "")
+			if ts.LOOKS.has(lk) and lk != "":
+				scenes[lk] = true
+		same = same and seen.size() == hud.mode_cards.size()
+	check(low and same, "...also along the bottom, each with its own character")
+	check(scenes.size() >= 13 and scenes.keys().all(func(k): return main.Scenarios.TYPES.has(k) or k in ["challenge", "freeplay"]),
 			"...and every kind (and Challenges) has its own scene behind the castle while it's hovered (%s)" % ", ".join(scenes.keys()))
 	hud._show_cards("battle")
 	await create_timer(1.0).timeout
-	hud.mode_cards[1].mouse_entered.emit()
+	hud.mode_cards[2].mouse_entered.emit()
 	check(ts.look == "positions", "...hovering Multiple Positions shows its scene (%s)" % ts.look)
-	hud.mode_cards[1].mouse_exited.emit()
+	hud.mode_cards[2].mouse_exited.emit()
 	await create_timer(0.4).timeout
 	check(ts.look == "", "...and leaving it goes back to the plain title screen")
 	for lk in ["positions", "pass", "protect", "evac", "capture", "escort", "retreat"]:

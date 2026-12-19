@@ -1070,7 +1070,7 @@ func _regression() -> void:
 	var hud = main.hud
 	await create_timer(0.8).timeout
 	var names: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names == ["Campaign", "Classic", "Expedition", "Battle Modes", "Freeplay", "Tutorial", "Settings", "Wardrobe"], "R  the title menu: %s" % ", ".join(names))
+	check(names == ["Campaign", "Classic", "Expedition", "Battle Modes", "Tutorial", "Settings"], "R  the title menu: %s" % ", ".join(names))
 	hud._show_cards("classic")
 	names = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
 	check(names == ["Easy", "Normal", "Hard", "Back"], "R  Classic opens the three difficulties: %s" % ", ".join(names))

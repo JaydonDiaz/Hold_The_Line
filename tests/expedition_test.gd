@@ -458,7 +458,7 @@ func _m() -> void:
 	hud._show_cards("top")
 	await create_timer(1.0).timeout
 	var names: Array = hud.mode_cards.map(func(c): return (c.get_child(0) as Label).text)
-	check(names == ["Campaign", "Classic", "Expedition", "Battle Modes", "Freeplay", "Tutorial", "Settings", "Wardrobe"], "M  the title menu: %s" % ", ".join(names))
+	check(names == ["Campaign", "Classic", "Expedition", "Battle Modes", "Tutorial", "Settings"], "M  the title menu: %s" % ", ".join(names))
 	var fit := true
 	for c in hud.mode_cards:
 		fit = fit and c.position.y >= 430.0 and c.position.x >= 0.0 and c.position.x + c.size.x <= 640.0 and c.position.y + c.size.y <= 1040.0
